@@ -4,7 +4,6 @@ import com.coffee.gu.CoreException
 import com.coffee.gu.PGConfirmResult
 import com.coffee.gu.PGPayment
 import com.coffee.gu.PaymentGateway
-import com.coffee.gu.PaymentGatewayConfirm
 import com.coffee.gu.PaymentGatewayStatus
 import com.coffee.gu.Principal
 import com.coffee.gu.enums.OrderState
@@ -108,7 +107,7 @@ class PaymentFastFailLockTest {
             futures.add(executorService.submit<PaymentApprovalResult> {
                 startLatch.await()
                 try {
-                    paymentService.approvePayment(order)
+                    paymentService.approve(order)
                 } finally {
                     endLatch.countDown()
                 }

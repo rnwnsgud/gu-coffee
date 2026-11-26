@@ -106,7 +106,7 @@ class PaymentControllerTest : RestDocsTest() {
         // given
         val order = Order("order-key", "Coffee", Principal.user("1"), 1L, BigDecimal.valueOf(2000), OrderState.PAID, emptyList())
         given(orderService.getOrder(eq(order.key))).willReturn(order)
-        given(paymentService.approvePayment(any())).willReturn(PaymentApprovalResult.approved("order-key", "payment-key", LocalDateTime.now()))
+        given(paymentService.approve(any())).willReturn(PaymentApprovalResult.approved("order-key", "payment-key", LocalDateTime.now()))
 
         // when & then
         mockMvc.perform(

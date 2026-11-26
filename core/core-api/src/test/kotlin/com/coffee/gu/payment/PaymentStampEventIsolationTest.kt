@@ -95,7 +95,7 @@ class PaymentStampEventIsolationTest {
             .whenever(stampHandler).reward(any())
 
         // when: 결제 승인 실행
-        val result = paymentService.approvePayment(order)
+        val result = paymentService.approve(order)
 
         // then
         // 1. 스탬프 적립에 장애가 났음에도 결제 승인은 성공(SUCCESS)으로 반환되어야 함
@@ -138,7 +138,7 @@ class PaymentStampEventIsolationTest {
             .willReturn(PGConfirmResult.success(orderKey, "PAY-KEY-NORMAL", PaymentMethod.CARD, "APPROVE-NORMAL", LocalDateTime.now()))
 
         // when
-        val result = paymentService.approvePayment(order)
+        val result = paymentService.approve(order)
 
         // then
         assertThat(result.paymentState).isEqualTo(PaymentState.SUCCESS)

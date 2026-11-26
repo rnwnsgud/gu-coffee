@@ -17,11 +17,11 @@ class PaymentService(
     private val limitedMenuStockManager: LimitedMenuStockManager,
     private val paymentApprovalFailureResolver: PaymentApprovalFailureResolver,
 ) {
-    fun createPayment(order: Order, paymentDiscount: PaymentDiscount): Long {
+    fun create(order: Order, paymentDiscount: PaymentDiscount): Long {
         return paymentManager.createPayment(order, paymentDiscount)
     }
 
-    fun approvePayment(order: Order): PaymentApprovalResult {
+    fun approve(order: Order): PaymentApprovalResult {
         var payment = paymentReader.getByOrderKey(order.key)
         if (!payment.isReady) return PaymentApprovalResult.fromExisting(payment)
         val pgPayment = paymentGatewayProcessor.getPGPayment(order.key)

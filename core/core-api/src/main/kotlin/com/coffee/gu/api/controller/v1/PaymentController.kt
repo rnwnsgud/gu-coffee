@@ -40,7 +40,7 @@ class PaymentController(
     ): ApiResponse<PaymentResponse> {
         val order = orderService.getOrder(orderId)
         order.validateOwner(principal)
-        val result = paymentService.approvePayment(order)
+        val result = paymentService.approve(order)
         return ApiResponse.success(PaymentResponse(result.paymentState))
     }
 }

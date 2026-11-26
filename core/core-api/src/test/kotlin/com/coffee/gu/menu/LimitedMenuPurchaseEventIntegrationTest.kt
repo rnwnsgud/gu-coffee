@@ -203,7 +203,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
         given(paymentGateway.confirm(any()))
             .willReturn(PGConfirmResult.success(orderKeyB, "PG-KEY-B", PaymentMethod.CARD, "APPR-B", LocalDateTime.now()))
 
-        val approvalResultB = paymentService.approvePayment(orderB)
+        val approvalResultB = paymentService.approve(orderB)
         assertThat(approvalResultB.paymentState).isEqualTo(PaymentState.SUCCESS)
         assertThat(limitedMenuFinder.getByMenuId(limitedMenuId).soldQuantity).isEqualTo(1)
 
@@ -213,7 +213,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
 
         // when & then: PG사 confirm API는 호출조차 되지 않고 LIMITED_MENU_RESERVATION_EXPIRED로 사전 차단됨
         assertThatThrownBy {
-            paymentService.approvePayment(orderA)
+            paymentService.approve(orderA)
         }
             .isInstanceOf(CoreException::class.java)
             .extracting("errorType")
@@ -250,7 +250,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
 
         // when & then: 즉시 PG 자동 취소가 호출되고 LIMITED_MENU_OVERSOLD_AUTO_CANCELED 예외가 발생함
         assertThatThrownBy {
-            paymentService.approvePayment(orderA)
+            paymentService.approve(orderA)
         }
             .isInstanceOf(CoreException::class.java)
             .extracting("errorType")
@@ -284,7 +284,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
         given(paymentGateway.confirm(any()))
             .willReturn(PGConfirmResult.success(orderKeyA, "PG-KEY-A", PaymentMethod.CARD, "APPR-A", LocalDateTime.now()))
 
-        paymentService.approvePayment(orderA)
+        paymentService.approve(orderA)
         assertThat(limitedMenuFinder.getByMenuId(limitedMenuId).soldQuantity).isEqualTo(1)
         assertThat(limitedMenuStockManager.getAvailableStock(limitedMenuId)).isEqualTo(0)
 

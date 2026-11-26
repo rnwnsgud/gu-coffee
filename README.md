@@ -73,7 +73,7 @@ gu-coffee
 
 - **문제 정의**: 외부 PG 승인 통신(평균 RTT 약 200ms) 구간을 DB 트랜잭션 내부에서 유지할 경우, 동시 요청 증가 시 DB 커넥션 점유 시간이 길어져 커넥션 풀 고갈 및 지연 발생.
 - **해결 방안**:
-  - `PaymentService.approvePayment` 메서드를 Non-Transactional로 유지.
+  - `PaymentService.approve` 메서드를 Non-Transactional로 유지.
   - 비관적 락(`SELECT ... FOR UPDATE`)과 상태 전이(`READY -> PENDING_PG`)를 담당하는 `PaymentPreparer.prepare` 구간만 별도 트랜잭션으로 최소화.
   - 외부 PG 네트워크 I/O 호출 전에 커넥션을 즉시 풀에 반환하여 커넥션 점유 시간을 수 ms 단위로 단축.
 

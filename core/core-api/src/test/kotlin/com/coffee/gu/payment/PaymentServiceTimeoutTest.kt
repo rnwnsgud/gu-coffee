@@ -15,7 +15,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.BDDMockito.given
-import org.mockito.InjectMocks
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
@@ -142,7 +141,7 @@ class PaymentServiceTimeoutTest {
             .willReturn(expectedResult)
 
         // when
-        val result = paymentService.approvePayment(order)
+        val result = paymentService.approve(order)
 
         // then
         assertThat(result.paymentState).isEqualTo(PaymentState.SUCCESS)
@@ -166,7 +165,7 @@ class PaymentServiceTimeoutTest {
             .willThrow(RuntimeException("SocketTimeoutException: Read timed out"))
 
         // when
-        val result = paymentService.approvePayment(order)
+        val result = paymentService.approve(order)
 
         // then
         assertThat(result.paymentState).isEqualTo(PaymentState.FAILED)
@@ -193,7 +192,7 @@ class PaymentServiceTimeoutTest {
             .willReturn(PaymentApprovalResult.failed("ORDER-TIMEOUT-1", "PAY-KEY-1", LocalDateTime.now()))
 
         // when
-        val result = paymentService.approvePayment(order)
+        val result = paymentService.approve(order)
 
         // then
         assertThat(result.paymentState).isEqualTo(PaymentState.FAILED)
@@ -217,7 +216,7 @@ class PaymentServiceTimeoutTest {
             .willThrow(RuntimeException("Coupon expired exception"))
 
         // when
-        val result = paymentService.approvePayment(order)
+        val result = paymentService.approve(order)
 
         // then
         assertThat(result.paymentState).isEqualTo(PaymentState.FAILED)
@@ -245,7 +244,7 @@ class PaymentServiceTimeoutTest {
             .willReturn(PaymentApprovalResult.failed("ORDER-TIMEOUT-1", "PAY-KEY-1", LocalDateTime.now()))
 
         // when
-        val result = paymentService.approvePayment(order)
+        val result = paymentService.approve(order)
 
         // then
         assertThat(result.paymentState).isEqualTo(PaymentState.FAILED)
