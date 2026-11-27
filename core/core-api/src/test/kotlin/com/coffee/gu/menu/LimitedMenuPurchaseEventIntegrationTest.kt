@@ -65,7 +65,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
     private lateinit var menuFinder: MenuFinder
 
     @Autowired
-    private lateinit var limitedMenuManager: LimitedMenuManager
+    private lateinit var limitedMenuRepository: LimitedMenuRepository
 
     @Autowired
     private lateinit var limitedMenuFinder: LimitedMenuFinder
@@ -114,7 +114,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
 
     private fun registerLimitedMenu(totalQuantity: Int, maxPurchasePerUser: Int = 1): LimitedMenu {
         val targetMenu = menuFinder.getById(limitedMenuId)
-        val createdLimitedMenu = limitedMenuManager.create(
+        val createdLimitedMenu = limitedMenuRepository.save(
             LimitedMenu(
                 menu = targetMenu,
                 totalQuantity = totalQuantity,
@@ -122,7 +122,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
                 maxPurchasePerUser = maxPurchasePerUser,
             )
         )
-        limitedMenuStockManager.initializeStock(limitedMenuId, totalQuantity)
+        reservationManager.initializeStock(limitedMenuId, totalQuantity)
         return createdLimitedMenu
     }
 

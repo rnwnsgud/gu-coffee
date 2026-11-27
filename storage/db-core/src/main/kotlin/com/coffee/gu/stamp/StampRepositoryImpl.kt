@@ -13,10 +13,6 @@ class StampRepositoryImpl(
     private val stampJpaRepository: StampJpaRepository,
 ) : StampRepository {
 
-    override fun save(stamp: Stamp): Stamp {
-        return stampJpaRepository.save(StampEntity.from(stamp)).toModel()
-    }
-
     override fun saveAll(stamps: Collection<Stamp>): List<Stamp> {
         return stampJpaRepository.saveAll(stamps.map { StampEntity.from(it) })
             .map { it.toModel() }

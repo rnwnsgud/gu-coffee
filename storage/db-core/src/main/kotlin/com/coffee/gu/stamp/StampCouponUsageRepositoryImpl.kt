@@ -10,10 +10,6 @@ class StampCouponUsageRepositoryImpl(
     private val jpaQueryFactory: JPAQueryFactory,
 ) : StampCouponUsageRepository {
 
-    override fun save(stampCouponUsage: StampCouponUsage): StampCouponUsage {
-        return stampCouponUsageJpaRepository.save(StampCouponUsageEntity.from(stampCouponUsage)).toModel()
-    }
-
     override fun saveAll(stampCouponUsages: List<StampCouponUsage>): List<StampCouponUsage> {
         return stampCouponUsageJpaRepository.saveAll(
             stampCouponUsages.map { StampCouponUsageEntity.from(it) }

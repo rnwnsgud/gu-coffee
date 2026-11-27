@@ -7,7 +7,6 @@ import com.coffee.gu.enums.StoreStatus
 import com.coffee.gu.store.QStoreEntity.storeEntity
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
-import java.util.Optional
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
