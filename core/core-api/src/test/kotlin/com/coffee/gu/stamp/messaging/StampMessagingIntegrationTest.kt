@@ -4,7 +4,7 @@ import com.coffee.gu.Principal
 import com.coffee.gu.StampEarnEvent
 import com.coffee.gu.TestApplication
 import com.coffee.gu.kafka.KafkaTopic
-import com.coffee.gu.stamp.StampHandler
+import com.coffee.gu.stamp.StampRewardManager
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.common.serialization.StringDeserializer
 import org.assertj.core.api.Assertions.assertThat
@@ -49,7 +49,7 @@ class StampMessagingIntegrationTest {
     private lateinit var embeddedKafka: EmbeddedKafkaBroker
 
     @MockitoBean
-    private lateinit var stampHandler: StampHandler
+    private lateinit var stampRewardManager: StampRewardManager
 
     @BeforeEach
     fun setUp(
@@ -71,8 +71,8 @@ class StampMessagingIntegrationTest {
         // when: 프로듀서가 카프카 토픽으로 발행
         producer.send(event)
 
-        // then: 임베디드 카프카 브로커를 통해 컨슈머가 수신하여 stampHandler 호출 검증 (최대 7초 대기)
-        verify(stampHandler, timeout(7000).times(1)).stampToCouponWithIdempotency(event)
+        // then: 임베디드 카프카 브로커를 통해 컨슈머가 수신하여 stampRewardManager 호출 검증 (최대 7초 대기)
+        verify(stampRewardManager, timeout(7000).times(1)).stampToCouponWithIdempotency(event)
     }
 
     @Test
@@ -86,8 +86,8 @@ class StampMessagingIntegrationTest {
         producer.send(event)
         producer.send(event)
 
-        // then: 컨슈머는 2회 모두 수신하여 stampHandler에 안전하게 위임함을 검증 (최대 7초 대기)
-        verify(stampHandler, timeout(7000).times(2)).stampToCouponWithIdempotency(event)
+        // then: 컨슈머는 2회 모두 수신하여 stampRewardManager에 안전하게 위임함을 검증 (최대 7초 대기)
+        verify(stampRewardManager, timeout(7000).times(2)).stampToCouponWithIdempotency(event)
     }
 
     @Test
@@ -96,7 +96,7 @@ class StampMessagingIntegrationTest {
         // given
         val principal = Principal.user("77777")
         val event = StampEarnEvent(principal, 10L, "강남본점")
-        doThrow(RuntimeException("DB 일시 장애")).`when`(stampHandler).stampToCouponWithIdempotency(event)
+        doThrow(RuntimeException("DB 일시 장애")).`when`(stampRewardManager).stampToCouponWithIdempotency(event)
 
         val dltConsumerProps = KafkaTestUtils.consumerProps(
             embeddedKafka.brokersAsString,
@@ -115,7 +115,7 @@ class StampMessagingIntegrationTest {
         producer.send(event)
 
         // then: 최초 1회 + 재시도 3회 = 총 4회 호출 검증
-        verify(stampHandler, timeout(10000).times(4)).stampToCouponWithIdempotency(event)
+        verify(stampRewardManager, timeout(10000).times(4)).stampToCouponWithIdempotency(event)
 
         // DLT 토픽에 격리된 레코드 수신 검증
         val dltRecords = KafkaTestUtils.getRecords(dltConsumer, Duration.ofSeconds(5))

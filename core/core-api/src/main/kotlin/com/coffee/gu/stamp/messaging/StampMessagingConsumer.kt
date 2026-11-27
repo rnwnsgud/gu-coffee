@@ -2,14 +2,14 @@ package com.coffee.gu.stamp.messaging
 
 import com.coffee.gu.StampEarnEvent
 import com.coffee.gu.kafka.KafkaTopic
-import com.coffee.gu.stamp.StampHandler
+import com.coffee.gu.stamp.StampRewardManager
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.stereotype.Component
 
 @Component
 class StampMessagingConsumer(
-    private val stampHandler: StampHandler,
+    private val stampRewardManager: StampRewardManager,
 ) {
     companion object {
         private val log = LoggerFactory.getLogger(StampMessagingConsumer::class.java)
@@ -27,7 +27,7 @@ class StampMessagingConsumer(
             event.storeId,
         )
         try {
-            stampHandler.stampToCouponWithIdempotency(event)
+            stampRewardManager.stampToCouponWithIdempotency(event)
             log.info("StampEarnEvent 멱등 적립 처리 완료: eventId={}", event.eventId)
         } catch (e: Exception) {
             log.error("StampEarnEvent 처리 중 예외 발생: eventId={}", event.eventId, e)

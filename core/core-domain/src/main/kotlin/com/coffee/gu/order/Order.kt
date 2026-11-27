@@ -45,6 +45,9 @@ class Order(
     fun toMenuQuantityMap(): Map<Long, Int> =
         lines.groupBy { it.menuId }.mapValues { (_, items) -> items.sumOf { it.quantity }.toInt() }
 
+    fun stampEligibleQuantity(): Int =
+        lines.filter { it.isStampEligible }.sumOf { it.quantity }.toInt()
+
     companion object {
         fun generateKey(): String = TSID.Factory.getTsid().toString()
 
