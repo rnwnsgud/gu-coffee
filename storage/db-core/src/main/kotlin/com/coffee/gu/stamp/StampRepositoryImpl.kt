@@ -34,11 +34,9 @@ class StampRepositoryImpl(
             .fetchOne() ?: 0L
     }
 
-    override fun getAvailableStamps(
+    override fun getAvailableStampsForUpdate(
         principalKey: String,
         now: LocalDateTime,
-        pageNumber: Int,
-        pageSize: Int,
     ): List<Stamp> {
         return jpaQueryFactory
             .selectFrom(stampEntity)
@@ -47,9 +45,7 @@ class StampRepositoryImpl(
                 stampEntity.state.eq(StampState.EARNED),
                 stampEntity.expiredAt.after(now),
             )
-            .offset(pageNumber.toLong() * pageSize)
-            .limit(pageSize.toLong())
-            .orderBy(stampEntity.createdAt.asc())
+            .orderBy(stampEntity.createdAt.asc(), stampEntity.id.asc())
             .setLockMode(LockModeType.PESSIMISTIC_WRITE)
             .fetch()
             .map { it.toModel() }
