@@ -12,8 +12,8 @@ import com.coffee.gu.enums.StoreStatus
 import com.coffee.gu.order.Order
 import com.coffee.gu.order.OrderLine
 import com.coffee.gu.order.OrderRepository
-import com.coffee.gu.stamp.StampHandler
 import com.coffee.gu.stamp.StampRepository
+import com.coffee.gu.stamp.StampRewardManager
 import com.coffee.gu.store.BusinessInformation
 import com.coffee.gu.store.SalesInformation
 import com.coffee.gu.store.Store
@@ -61,7 +61,7 @@ class PaymentStampEventIsolationTest {
     private lateinit var paymentGateway: PaymentGateway
 
     @MockitoSpyBean
-    private lateinit var stampHandler: StampHandler
+    private lateinit var stampRewardManager: StampRewardManager
 
     @Test
     @DisplayName("결제 성공 시 스탬프 적립에서 런타임 예외(장애)가 발생하더라도 결제 승인과 주문은 롤백되지 않고 정상 커밋된다 (Fault Isolation)")
@@ -92,7 +92,7 @@ class PaymentStampEventIsolationTest {
 
         // [핵심 시뮬레이션]: 스탬프 적립 도중 DB Deadlock 또는 런타임 장애 고의 발생
         doThrow(RuntimeException("스탬프 DB 장애 발생 시뮬레이션"))
-            .whenever(stampHandler).reward(any())
+            .whenever(stampRewardManager).reward(any(), any(), any(), any(), any(), any())
 
         // when: 결제 승인 실행
         val result = paymentService.approve(order)
