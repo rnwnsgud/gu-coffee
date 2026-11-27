@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service
 
 @Service
 class CancelService(
-    private val validator: CancelValidator,
+    private val cancelPreparer: CancelPreparer,
     private val paymentReader: PaymentReader,
     private val paymentGatewayProcessor: PaymentGatewayProcessor,
     private val cancelTxHandler: CancelTxHandler,
@@ -21,8 +21,13 @@ class CancelService(
 
     fun cancel(order: Order, event: CancelEvent) {
         val payment = paymentReader.getByOrderKey(order.key)
-        validator.validate(order, payment)
-        paymentGatewayProcessor.cancelPayment(PaymentGatewayCancel(payment.externalPaymentKey ?: "", "구매자 변심"))
+        val reservedRewardCoupons = cancelPreparer.prepare(order, payment)
+        try {
+            paymentGatewayProcessor.cancelPayment(PaymentGatewayCancel(payment.externalPaymentKey ?: "", "구매자 변심"))
+        } catch (e: Exception) {
+            cancelPreparer.rollbackPrepare(reservedRewardCoupons)
+            throw e
+        }
         cancelTxHandler.completeCancelTx(order, payment, event)
     }
 }

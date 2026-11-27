@@ -39,8 +39,8 @@ class StampRevertPlannerTest {
     private lateinit var stampRevertPlanner: StampRevertPlanner
 
     @Test
-    @DisplayName("주문 취소 시 소진된(USED) 스탬프가 존재하면 연관된 리워드 쿠폰을 역추적하여 StampRevertPlan을 수립한다")
-    fun plan_WithUsedStampsAndRewardCoupons() {
+    @DisplayName("주문 취소 시 소진된(USED) 스탬프가 존재하면 연관된 리워드 쿠폰을 비관적 락으로 역추적하여 StampRevertPlan을 수립한다")
+    fun planWithLock_WithUsedStampsAndRewardCoupons() {
         // given
         val principal = Principal.user("U100")
         val order = Order("ORDER-100", "아메리카노 1잔", principal, 1L, BigDecimal.TEN, OrderState.PAID, emptyList())
@@ -55,16 +55,37 @@ class StampRevertPlannerTest {
             .willReturn(listOf(usage))
 
         val rewardCoupon = IssuedCoupon(500L, principal, IssuedCouponState.DOWNLOADED, Coupon.rewardCoupon())
-        given(issuedCouponRepository.findAllByIdIn(any()))
+        given(issuedCouponRepository.findAllByIdInWithLock(listOf(500L)))
             .willReturn(listOf(rewardCoupon))
 
         // when
-        val plan = stampRevertPlanner.plan(order)
+        val plan = stampRevertPlanner.planWithLock(order)
 
         // then
         assertThat(plan.isEmpty).isFalse()
         assertThat(plan.cancelStampCount()).isEqualTo(1)
         assertThat(plan.hasRewardCouponsToCancel()).isTrue()
         assertThat(plan.rewardCouponsToCancel).containsExactly(rewardCoupon)
+    }
+
+    @Test
+    @DisplayName("주문 취소 시 아직 쿠폰으로 전환되지 않은 EARNED 스탬프만 존재하면 리워드 쿠폰 없이 취소 계획을 수립한다")
+    fun planWithLock_WithOnlyEarnedStamps() {
+        // given
+        val principal = Principal.user("U100")
+        val order = Order("ORDER-101", "아메리카노 2잔", principal, 1L, BigDecimal.TEN, OrderState.PAID, emptyList())
+        val earnedStamp = Stamp(2L, "ORDER-101", principal, StampState.EARNED, LocalDateTime.now(), LocalDateTime.now().plusDays(30))
+
+        given(stampRepository.findByOrderKey("ORDER-101"))
+            .willReturn(listOf(earnedStamp))
+
+        // when
+        val plan = stampRevertPlanner.planWithLock(order)
+
+        // then
+        assertThat(plan.isEmpty).isFalse()
+        assertThat(plan.cancelStampCount()).isEqualTo(1)
+        assertThat(plan.hasRewardCouponsToCancel()).isFalse()
+        assertThat(plan.rewardCouponsToCancel).isEmpty()
     }
 }

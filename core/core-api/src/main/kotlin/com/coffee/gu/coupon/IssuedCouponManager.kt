@@ -12,14 +12,14 @@ class IssuedCouponManager(
 ) {
     fun use(principal: Principal, issuedCouponId: Long?) {
         if (issuedCouponId == null) return
-        val issuedCoupon = issuedCouponFinder.getById(issuedCouponId)
+        val issuedCoupon = issuedCouponFinder.getByIdWithLock(issuedCouponId)
         if (issuedCoupon.principal != principal) throw CoreException(ErrorType.UNAUTHORIZED, null)
         issuedCoupon.use()
         issuedCouponRepository.save(issuedCoupon)
     }
 
     fun revert(principal: Principal, issuedCouponId: Long) {
-        val issuedCoupon = issuedCouponFinder.getById(issuedCouponId)
+        val issuedCoupon = issuedCouponFinder.getByIdWithLock(issuedCouponId)
         if (issuedCoupon.principal != principal) throw CoreException(ErrorType.UNAUTHORIZED, null)
         issuedCoupon.revert()
         issuedCouponRepository.save(issuedCoupon)

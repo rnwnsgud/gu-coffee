@@ -14,27 +14,28 @@ class StampRevertPlanner(
     private val stampCouponUsageRepository: StampCouponUsageRepository,
     private val issuedCouponRepository: IssuedCouponRepository,
 ) {
-    fun plan(order: Order): StampRevertPlan {
+    fun planWithLock(order: Order): StampRevertPlan {
         val stamps = stampRepository.findByOrderKey(order.key)
         val stampsToCancel = stamps.filter { it.state != StampState.CANCELED }
         if (stampsToCancel.isEmpty()) {
             return StampRevertPlan.empty()
         }
         val usedStamps = stampsToCancel.filter { it.state == StampState.USED }
-        val rewardCouponsToCancel = findRewardCouponsIssuedBy(usedStamps)
+        val rewardCouponsToCancel = findRewardCouponsIssuedByWithLock(usedStamps)
         return StampRevertPlan(
             stampsToCancel,
             usedStamps,
-            rewardCouponsToCancel
+            rewardCouponsToCancel,
         )
     }
 
-    private fun findRewardCouponsIssuedBy(usedStamps: List<Stamp>): List<IssuedCoupon> {
+    private fun findRewardCouponsIssuedByWithLock(usedStamps: List<Stamp>): List<IssuedCoupon> {
+        if (usedStamps.isEmpty()) return emptyList()
         val usedStampIds = usedStamps.map { it.id }
         val usages = stampCouponUsageRepository.findAllByStampIdIn(usedStampIds)
         if (usages.isEmpty()) throw CoreException(ErrorType.NOT_FOUND_DATA)
         val issuedCouponIds = usages.mapNotNull { it.issuedCouponId }.distinct()
-        val issuedCoupons = issuedCouponRepository.findAllByIdIn(issuedCouponIds)
+        val issuedCoupons = issuedCouponRepository.findAllByIdInWithLock(issuedCouponIds)
         if (issuedCoupons.size != issuedCouponIds.size) {
             throw CoreException(ErrorType.NOT_FOUND_DATA, null)
         }
