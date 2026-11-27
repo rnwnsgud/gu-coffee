@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 class FlywaySequentialMigrationTest {
 
     @Test
-    @DisplayName("V1~V7 적용 후 V8 스크립트를 추가하여 migrate()를 재실행하면 flyway_schema_history에 순차적으로 기록된다")
+    @DisplayName("V1~V8 적용 후 V9 스크립트를 추가하여 migrate()를 재실행하면 flyway_schema_history에 순차적으로 기록된다")
     fun testSequentialMigration() {
         val config = HikariConfig().apply {
             jdbcUrl = "jdbc:h2:mem:seq_flyway_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
@@ -22,18 +22,18 @@ class FlywaySequentialMigrationTest {
         val dataSource = HikariDataSource(config)
         val jdbcTemplate = JdbcTemplate(dataSource)
 
-        // 1. 기본 프로덕션 마이그레이션(classpath:db/migration -> V1~V7)으로 1차 실행
-        val flywayV1ToV7 = Flyway.configure()
+        // 1. 기본 프로덕션 마이그레이션(classpath:db/migration -> V1~V8)으로 1차 실행
+        val flywayV1ToV8 = Flyway.configure()
             .dataSource(dataSource)
             .locations("classpath:db/migration")
             .load()
 
-        val v1ToV7Result = flywayV1ToV7.migrate()
-        assertThat(v1ToV7Result.migrationsExecuted).isEqualTo(7)
+        val v1ToV8Result = flywayV1ToV8.migrate()
+        assertThat(v1ToV8Result.migrationsExecuted).isEqualTo(8)
 
-        // V1~V7 실행 직후 flyway_schema_history 검증
+        // V1~V8 실행 직후 flyway_schema_history 검증
         val initialMigrations = jdbcTemplate.queryForList("SELECT installed_rank, version, description, type, script, success FROM \"flyway_schema_history\" WHERE \"version\" IS NOT NULL ORDER BY installed_rank")
-        assertThat(initialMigrations).hasSize(7)
+        assertThat(initialMigrations).hasSize(8)
         assertThat(initialMigrations[0]["version"]).isEqualTo("1")
         assertThat(initialMigrations[0]["description"]).isEqualTo("init schema")
         assertThat(initialMigrations[1]["version"]).isEqualTo("2")
@@ -48,33 +48,35 @@ class FlywaySequentialMigrationTest {
         assertThat(initialMigrations[5]["description"]).isEqualTo("add webhook idempotency and menu mapping")
         assertThat(initialMigrations[6]["version"]).isEqualTo("7")
         assertThat(initialMigrations[6]["description"]).isEqualTo("add store device")
-        println("=== [1차 마이그레이션 직후 flyway_schema_history (V1~V7 적용)] ===")
+        assertThat(initialMigrations[7]["version"]).isEqualTo("8")
+        assertThat(initialMigrations[7]["description"]).isEqualTo("replace issued coupon unique with issue key")
+        println("=== [1차 마이그레이션 직후 flyway_schema_history (V1~V8 적용)] ===")
         initialMigrations.forEach { println(it) }
 
-        // 2. V8 스크립트가 추가된 위치(classpath:db/migration_seq_test)를 추가하여 2차 순차 마이그레이션 실행
-        val flywayV8 = Flyway.configure()
+        // 2. V9 스크립트가 추가된 위치(classpath:db/migration_seq_test)를 추가하여 2차 순차 마이그레이션 실행
+        val flywayV9 = Flyway.configure()
             .dataSource(dataSource)
             .locations("classpath:db/migration", "classpath:db/migration_seq_test")
             .load()
 
-        val v8Result = flywayV8.migrate()
-        assertThat(v8Result.migrationsExecuted).isEqualTo(1) // V1~V7는 이미 실행되었으므로 V8 1개만 실행됨!
+        val v9Result = flywayV9.migrate()
+        assertThat(v9Result.migrationsExecuted).isEqualTo(1) // V1~V8는 이미 실행되었으므로 V9 1개만 실행됨!
 
-        // V8 실행 직후 flyway_schema_history 검증
+        // V9 실행 직후 flyway_schema_history 검증
         val subsequentMigrations = jdbcTemplate.queryForList("SELECT installed_rank, version, description, type, script, success FROM \"flyway_schema_history\" WHERE \"version\" IS NOT NULL ORDER BY installed_rank")
-        assertThat(subsequentMigrations).hasSize(8)
-        assertThat(subsequentMigrations[7]["version"]).isEqualTo("8")
-        assertThat(subsequentMigrations[7]["description"]).isEqualTo("add store test memo")
-        println("=== [2차 마이그레이션 직후 flyway_schema_history (V1~V8 순차 누적)] ===")
+        assertThat(subsequentMigrations).hasSize(9)
+        assertThat(subsequentMigrations[8]["version"]).isEqualTo("9")
+        assertThat(subsequentMigrations[8]["description"]).isEqualTo("add store test memo")
+        println("=== [2차 마이그레이션 직후 flyway_schema_history (V1~V9 순차 누적)] ===")
         subsequentMigrations.forEach { println(it) }
 
-        // V8에 의해 실제로 컬럼이 추가되었는지 검증 (예: store 테이블에 test_memo 추가)
+        // V9에 의해 실제로 컬럼이 추가되었는지 검증 (예: store 테이블에 test_memo 추가)
         val columnCheck = jdbcTemplate.queryForList("SELECT test_memo FROM store")
         assertThat(columnCheck).isNotNull
 
         // Flyway API 상태 객체 검증
-        val current = flywayV8.info().current()
-        assertThat(current?.version?.version).isEqualTo("8")
+        val current = flywayV9.info().current()
+        assertThat(current?.version?.version).isEqualTo("9")
         assertThat(current?.description).isEqualTo("add store test memo")
         assertThat(current?.state?.isApplied).isTrue()
     }

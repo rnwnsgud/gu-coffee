@@ -9,6 +9,7 @@ class IssuedCoupon(
     val principal: Principal,
     var state: IssuedCouponState,
     val coupon: Coupon,
+    val issueKey: String = singleIssueKey(principal, coupon),
 ) {
     val isUsed: Boolean
         get() = state == IssuedCouponState.USED
@@ -28,12 +29,31 @@ class IssuedCoupon(
     }
 
     companion object {
+        fun singleIssueKey(principal: Principal, coupon: Coupon): String {
+            return "SINGLE:${coupon.id}:${principal.key}"
+        }
+
+        fun stampRewardIssueKey(eventId: String, sequence: Int): String {
+            return "STAMP_REWARD:$eventId:$sequence"
+        }
+
         fun download(principal: Principal, coupon: Coupon): IssuedCoupon {
             return IssuedCoupon(
                 id = 0,
                 principal = principal,
                 state = IssuedCouponState.DOWNLOADED,
                 coupon = coupon,
+                issueKey = singleIssueKey(principal, coupon),
+            )
+        }
+
+        fun issueReward(principal: Principal, coupon: Coupon, eventId: String, sequence: Int): IssuedCoupon {
+            return IssuedCoupon(
+                id = 0,
+                principal = principal,
+                state = IssuedCouponState.DOWNLOADED,
+                coupon = coupon,
+                issueKey = stampRewardIssueKey(eventId, sequence),
             )
         }
     }

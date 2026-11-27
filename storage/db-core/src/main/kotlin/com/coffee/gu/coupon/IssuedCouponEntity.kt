@@ -4,24 +4,31 @@ import com.coffee.gu.BaseEntity
 import com.coffee.gu.Principal
 import com.coffee.gu.enums.IssuedCouponState
 import com.coffee.gu.enums.PrincipalType
+import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
+import jakarta.persistence.Index
 import jakarta.persistence.Table
-
 import jakarta.persistence.UniqueConstraint
 
 @Table(
     name = "issued_coupon",
     uniqueConstraints = [
         UniqueConstraint(
-            name = "uk_issued_coupon_principal_coupon",
-            columnNames = ["principalKey", "couponId"]
-        )
-    ]
+            name = "uk_issued_coupon_issue_key",
+            columnNames = ["issueKey"],
+        ),
+    ],
+    indexes = [
+        Index(
+            name = "idx_issued_coupon_principal_coupon",
+            columnList = "principalKey, couponId",
+        ),
+    ],
 )
 @Entity
 class IssuedCouponEntity(
@@ -34,6 +41,8 @@ class IssuedCouponEntity(
     val couponId: Long,
     @Enumerated(EnumType.STRING)
     val state: IssuedCouponState,
+    @Column(nullable = false, length = 150)
+    val issueKey: String,
 ) : BaseEntity() {
 
     fun toModel(coupon: Coupon): IssuedCoupon {
@@ -42,6 +51,7 @@ class IssuedCouponEntity(
             principal = Principal(principalKey, principalType),
             state = state,
             coupon = coupon,
+            issueKey = issueKey,
         )
     }
 
@@ -50,8 +60,9 @@ class IssuedCouponEntity(
             id = issuedCoupon.id,
             principalKey = issuedCoupon.principal.key,
             principalType = issuedCoupon.principal.type,
-            couponId = issuedCoupon.coupon.id ?: 0L,
+            couponId = issuedCoupon.coupon.id,
             state = issuedCoupon.state,
+            issueKey = issuedCoupon.issueKey,
         )
     }
 }

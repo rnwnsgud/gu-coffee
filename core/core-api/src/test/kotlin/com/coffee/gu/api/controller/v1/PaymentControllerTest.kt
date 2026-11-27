@@ -64,7 +64,7 @@ class PaymentControllerTest : RestDocsTest() {
 
         given(orderService.getOrder(eq("order-key"), eq(OrderState.CREATED))).willReturn(order)
         given(issuedCouponService.getIssuedCouponsForCheckout(any(), any())).willReturn(emptyList())
-        given(paymentService.createPayment(any(), any())).willReturn(10L)
+        given(paymentService.create(any(), any())).willReturn(10L)
 
         // when & then
         mockMvc.perform(

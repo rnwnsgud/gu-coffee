@@ -81,7 +81,7 @@ class PaymentFastFailLockTest {
         val order = Order(orderKey, "아메리카노 1잔", user, storeId, amount, OrderState.CREATED, listOf(line))
         orderRepository.create(order)
 
-        paymentService.createPayment(order, PaymentDiscount.of(emptyList(), null, amount))
+        paymentService.create(order, PaymentDiscount.of(emptyList(), null, amount))
 
         val dbPayment = paymentRepository.findByOrderKey(orderKey)
         val exactAmount = dbPayment.amount

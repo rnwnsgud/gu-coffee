@@ -82,7 +82,7 @@ class PaymentStampEventIsolationTest {
         val order = Order(orderKey, "카페라떼 1잔", user, store.id, amount, OrderState.CREATED, listOf(line))
         orderRepository.create(order)
 
-        paymentService.createPayment(order, PaymentDiscount.of(emptyList(), null, amount))
+        paymentService.create(order, PaymentDiscount.of(emptyList(), null, amount))
 
         // PG Mock 성공 응답
         given(paymentGateway.getByOrderKey(orderKey))
@@ -130,7 +130,7 @@ class PaymentStampEventIsolationTest {
         val order = Order(orderKey, "카페라떼 2잔", user, store.id, amount, OrderState.CREATED, listOf(line))
         orderRepository.create(order)
 
-        paymentService.createPayment(order, PaymentDiscount.of(emptyList(), null, amount))
+        paymentService.create(order, PaymentDiscount.of(emptyList(), null, amount))
 
         given(paymentGateway.getByOrderKey(orderKey))
             .willReturn(PGPayment("PAY-KEY-NORMAL", orderKey, amount, PaymentGatewayStatus.READY))

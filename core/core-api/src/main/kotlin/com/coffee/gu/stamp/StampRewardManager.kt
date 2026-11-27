@@ -50,7 +50,7 @@ class StampRewardManager(
             return
         }
         useStamps(plan)
-        issueCoupons(plan)
+        issueCoupons(event, plan)
         stampRecorder.recordStampCouponUsages(plan)
         stampRecorder.recordUse(event, plan.couponIssueCount)
         eventLogRepository.publish(event)
@@ -61,9 +61,9 @@ class StampRewardManager(
         stampRepository.saveAll(plan.stampsToUse)
     }
 
-    private fun issueCoupons(plan: StampRewardPlan) {
-        var issuedCoupons = List(plan.couponIssueCount) {
-            IssuedCoupon.download(plan.principal, Coupon.rewardCoupon())
+    private fun issueCoupons(event: StampEarnEvent, plan: StampRewardPlan) {
+        var issuedCoupons = List(plan.couponIssueCount) { index ->
+            IssuedCoupon.issueReward(plan.principal, Coupon.rewardCoupon(), event.eventId, index + 1)
         }
         issuedCoupons = issuedCouponRepository.saveAll(issuedCoupons)
         plan.assignIssuedCoupons(issuedCoupons)
