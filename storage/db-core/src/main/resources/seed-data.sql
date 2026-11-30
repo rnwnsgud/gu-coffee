@@ -104,9 +104,9 @@ INSERT IGNORE INTO coupon_target (id, coupon_id, target_type, target_id, entity_
 (3, 3, 'MENU', 1, 'ACTIVE', NOW(6), NOW(6));
 
 -- 11. 테스트 사용자(U1)에게 쿠폰 발급 (Issued Coupon)
-INSERT IGNORE INTO issued_coupon (id, principal_key, principal_type, coupon_id, state, entity_status, created_at, updated_at) VALUES
-(1, 'U1', 'USER', 1, 'DOWNLOADED', 'ACTIVE', NOW(6), NOW(6)),
-(2, 'U1', 'USER', 2, 'DOWNLOADED', 'ACTIVE', NOW(6), NOW(6));
+INSERT IGNORE INTO issued_coupon (id, principal_key, principal_type, coupon_id, state, issue_key, entity_status, created_at, updated_at) VALUES
+(1, 'U1', 'USER', 1, 'DOWNLOADED', 'SINGLE:1:U1', 'ACTIVE', NOW(6), NOW(6)),
+(2, 'U1', 'USER', 2, 'DOWNLOADED', 'SINGLE:2:U1', 'ACTIVE', NOW(6), NOW(6));
 
 -- 12. 테스트 사용자(U1) 스탬프 3개 적립 (Stamp)
 INSERT IGNORE INTO stamp (id, order_key, principal_key, principal_type, state, expired_at, entity_status, created_at, updated_at) VALUES

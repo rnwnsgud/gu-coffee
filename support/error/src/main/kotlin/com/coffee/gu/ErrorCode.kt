@@ -15,6 +15,7 @@ enum class ErrorCode {
     E2001,
     E2002,
     E2003,
+    E2004,
 
     // 메뉴
     E3000,

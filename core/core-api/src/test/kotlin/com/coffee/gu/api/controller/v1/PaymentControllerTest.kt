@@ -64,7 +64,7 @@ class PaymentControllerTest : RestDocsTest() {
 
         given(orderService.getOrder(eq("order-key"), eq(OrderState.CREATED))).willReturn(order)
         given(issuedCouponService.getIssuedCouponsForCheckout(any(), any())).willReturn(emptyList())
-        given(paymentService.createPayment(any(), any())).willReturn(10L)
+        given(paymentService.create(any(), any())).willReturn(10L)
 
         // when & then
         mockMvc.perform(
@@ -106,7 +106,7 @@ class PaymentControllerTest : RestDocsTest() {
         // given
         val order = Order("order-key", "Coffee", Principal.user("1"), 1L, BigDecimal.valueOf(2000), OrderState.PAID, emptyList())
         given(orderService.getOrder(eq(order.key))).willReturn(order)
-        given(paymentService.approvePayment(any())).willReturn(PaymentApprovalResult.approved("order-key", "payment-key", LocalDateTime.now()))
+        given(paymentService.approve(any())).willReturn(PaymentApprovalResult.approved("order-key", "payment-key", LocalDateTime.now()))
 
         // when & then
         mockMvc.perform(

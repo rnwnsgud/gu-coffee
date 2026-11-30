@@ -65,7 +65,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
     private lateinit var menuFinder: MenuFinder
 
     @Autowired
-    private lateinit var limitedMenuManager: LimitedMenuManager
+    private lateinit var limitedMenuRepository: LimitedMenuRepository
 
     @Autowired
     private lateinit var limitedMenuFinder: LimitedMenuFinder
@@ -114,7 +114,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
 
     private fun registerLimitedMenu(totalQuantity: Int, maxPurchasePerUser: Int = 1): LimitedMenu {
         val targetMenu = menuFinder.getById(limitedMenuId)
-        val createdLimitedMenu = limitedMenuManager.create(
+        val createdLimitedMenu = limitedMenuRepository.save(
             LimitedMenu(
                 menu = targetMenu,
                 totalQuantity = totalQuantity,
@@ -122,7 +122,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
                 maxPurchasePerUser = maxPurchasePerUser,
             )
         )
-        limitedMenuStockManager.initializeStock(limitedMenuId, totalQuantity)
+        reservationManager.initializeStock(limitedMenuId, totalQuantity)
         return createdLimitedMenu
     }
 
@@ -185,7 +185,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
             NewOrder(userA, storeId, listOf(NewOrderLine(limitedMenuId, 1L)))
         )
         val orderA = orderService.getOrder(orderKeyA)
-        paymentService.createPayment(orderA, PaymentDiscount.of(emptyList(), null, menuPrice))
+        paymentService.create(orderA, PaymentDiscount.of(emptyList(), null, menuPrice))
         assertThat(limitedMenuStockManager.getAvailableStock(limitedMenuId)).isEqualTo(0)
 
         // 2. User A가 결제창에서 시간을 지체하여 선점 TTL(3분) 만료
@@ -196,14 +196,14 @@ class LimitedMenuPurchaseEventIntegrationTest {
             NewOrder(userB, storeId, listOf(NewOrderLine(limitedMenuId, 1L)))
         )
         val orderB = orderService.getOrder(orderKeyB)
-        paymentService.createPayment(orderB, PaymentDiscount.of(emptyList(), null, menuPrice))
+        paymentService.create(orderB, PaymentDiscount.of(emptyList(), null, menuPrice))
 
         given(paymentGateway.getByOrderKey(orderKeyB))
             .willReturn(PGPayment("PG-KEY-B", orderKeyB, menuPrice, PaymentGatewayStatus.IN_PROGRESS))
         given(paymentGateway.confirm(any()))
             .willReturn(PGConfirmResult.success(orderKeyB, "PG-KEY-B", PaymentMethod.CARD, "APPR-B", LocalDateTime.now()))
 
-        val approvalResultB = paymentService.approvePayment(orderB)
+        val approvalResultB = paymentService.approve(orderB)
         assertThat(approvalResultB.paymentState).isEqualTo(PaymentState.SUCCESS)
         assertThat(limitedMenuFinder.getByMenuId(limitedMenuId).soldQuantity).isEqualTo(1)
 
@@ -213,7 +213,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
 
         // when & then: PG사 confirm API는 호출조차 되지 않고 LIMITED_MENU_RESERVATION_EXPIRED로 사전 차단됨
         assertThatThrownBy {
-            paymentService.approvePayment(orderA)
+            paymentService.approve(orderA)
         }
             .isInstanceOf(CoreException::class.java)
             .extracting("errorType")
@@ -239,7 +239,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
             NewOrder(userA, storeId, listOf(NewOrderLine(limitedMenuId, 1L)))
         )
         val orderA = orderService.getOrder(orderKeyA)
-        paymentService.createPayment(orderA, PaymentDiscount.of(emptyList(), null, menuPrice))
+        paymentService.create(orderA, PaymentDiscount.of(emptyList(), null, menuPrice))
 
         // User A의 선점 TTL이 만료됨
         (reservationManager as LocalLimitedMenuStockReservationManager).forceExpireOrder(limitedMenuId, orderKeyA)
@@ -250,7 +250,7 @@ class LimitedMenuPurchaseEventIntegrationTest {
 
         // when & then: 즉시 PG 자동 취소가 호출되고 LIMITED_MENU_OVERSOLD_AUTO_CANCELED 예외가 발생함
         assertThatThrownBy {
-            paymentService.approvePayment(orderA)
+            paymentService.approve(orderA)
         }
             .isInstanceOf(CoreException::class.java)
             .extracting("errorType")
@@ -277,14 +277,14 @@ class LimitedMenuPurchaseEventIntegrationTest {
             NewOrder(userA, storeId, listOf(NewOrderLine(limitedMenuId, 1L)))
         )
         val orderA = orderService.getOrder(orderKeyA)
-        paymentService.createPayment(orderA, PaymentDiscount.of(emptyList(), null, menuPrice))
+        paymentService.create(orderA, PaymentDiscount.of(emptyList(), null, menuPrice))
 
         given(paymentGateway.getByOrderKey(orderKeyA))
             .willReturn(PGPayment("PG-KEY-A", orderKeyA, menuPrice, PaymentGatewayStatus.IN_PROGRESS))
         given(paymentGateway.confirm(any()))
             .willReturn(PGConfirmResult.success(orderKeyA, "PG-KEY-A", PaymentMethod.CARD, "APPR-A", LocalDateTime.now()))
 
-        paymentService.approvePayment(orderA)
+        paymentService.approve(orderA)
         assertThat(limitedMenuFinder.getByMenuId(limitedMenuId).soldQuantity).isEqualTo(1)
         assertThat(limitedMenuStockManager.getAvailableStock(limitedMenuId)).isEqualTo(0)
 

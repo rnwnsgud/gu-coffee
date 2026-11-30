@@ -21,6 +21,7 @@ enum class ErrorType(
     PAYMENT_AMOUNT_MISMATCH(400, ErrorCode.E2001, "결제 금액이 일치하지 않습니다.", ErrorLogLevel.INFO),
     PAYMENT_INVALID_AMOUNT(400, ErrorCode.E2002, "결제 금액이 0보다 작을 수 없습니다.", ErrorLogLevel.INFO),
     PAYMENT_FAIL(502, ErrorCode.E2003, "결제 실패했습니다. 잠시 후 다시 시도해주세요.", ErrorLogLevel.WARN),
+    PAYMENT_ALREADY_EXISTS(409, ErrorCode.E2004, "이미 결제가 생성된 주문입니다.", ErrorLogLevel.INFO),
 
     // 메뉴
     MENU_MISMATCH_IN_ORDER(400, ErrorCode.E3000, "요청한 상품 정보와 일치하지 않습니다.", ErrorLogLevel.INFO),

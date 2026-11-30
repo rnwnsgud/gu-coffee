@@ -1,7 +1,5 @@
 package com.coffee.gu.coupon
 
-import com.coffee.gu.CoreException
-import com.coffee.gu.ErrorType
 import com.coffee.gu.Principal
 import com.coffee.gu.enums.IssuedCouponState
 import org.springframework.stereotype.Component
@@ -24,7 +22,7 @@ class IssuedCouponFinder(
             .filter { issuedCoupon -> coupons.contains(issuedCoupon.coupon) }
     }
 
-    fun getById(issuedCouponId: Long): IssuedCoupon {
-        return issuedCouponRepository.findById(issuedCouponId)
+    fun getByIdWithLock(issuedCouponId: Long): IssuedCoupon {
+        return issuedCouponRepository.findByIdWithLock(issuedCouponId)
     }
 }

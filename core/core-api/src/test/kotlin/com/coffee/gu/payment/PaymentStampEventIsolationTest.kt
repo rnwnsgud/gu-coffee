@@ -12,8 +12,8 @@ import com.coffee.gu.enums.StoreStatus
 import com.coffee.gu.order.Order
 import com.coffee.gu.order.OrderLine
 import com.coffee.gu.order.OrderRepository
-import com.coffee.gu.stamp.StampHandler
 import com.coffee.gu.stamp.StampRepository
+import com.coffee.gu.stamp.StampRewardManager
 import com.coffee.gu.store.BusinessInformation
 import com.coffee.gu.store.SalesInformation
 import com.coffee.gu.store.Store
@@ -61,7 +61,7 @@ class PaymentStampEventIsolationTest {
     private lateinit var paymentGateway: PaymentGateway
 
     @MockitoSpyBean
-    private lateinit var stampHandler: StampHandler
+    private lateinit var stampRewardManager: StampRewardManager
 
     @Test
     @DisplayName("결제 성공 시 스탬프 적립에서 런타임 예외(장애)가 발생하더라도 결제 승인과 주문은 롤백되지 않고 정상 커밋된다 (Fault Isolation)")
@@ -82,7 +82,7 @@ class PaymentStampEventIsolationTest {
         val order = Order(orderKey, "카페라떼 1잔", user, store.id, amount, OrderState.CREATED, listOf(line))
         orderRepository.create(order)
 
-        paymentService.createPayment(order, PaymentDiscount.of(emptyList(), null, amount))
+        paymentService.create(order, PaymentDiscount.of(emptyList(), null, amount))
 
         // PG Mock 성공 응답
         given(paymentGateway.getByOrderKey(orderKey))
@@ -92,10 +92,10 @@ class PaymentStampEventIsolationTest {
 
         // [핵심 시뮬레이션]: 스탬프 적립 도중 DB Deadlock 또는 런타임 장애 고의 발생
         doThrow(RuntimeException("스탬프 DB 장애 발생 시뮬레이션"))
-            .whenever(stampHandler).reward(any())
+            .whenever(stampRewardManager).reward(any(), any(), any(), any(), any(), any())
 
         // when: 결제 승인 실행
-        val result = paymentService.approvePayment(order)
+        val result = paymentService.approve(order)
 
         // then
         // 1. 스탬프 적립에 장애가 났음에도 결제 승인은 성공(SUCCESS)으로 반환되어야 함
@@ -130,7 +130,7 @@ class PaymentStampEventIsolationTest {
         val order = Order(orderKey, "카페라떼 2잔", user, store.id, amount, OrderState.CREATED, listOf(line))
         orderRepository.create(order)
 
-        paymentService.createPayment(order, PaymentDiscount.of(emptyList(), null, amount))
+        paymentService.create(order, PaymentDiscount.of(emptyList(), null, amount))
 
         given(paymentGateway.getByOrderKey(orderKey))
             .willReturn(PGPayment("PAY-KEY-NORMAL", orderKey, amount, PaymentGatewayStatus.READY))
@@ -138,7 +138,7 @@ class PaymentStampEventIsolationTest {
             .willReturn(PGConfirmResult.success(orderKey, "PAY-KEY-NORMAL", PaymentMethod.CARD, "APPROVE-NORMAL", LocalDateTime.now()))
 
         // when
-        val result = paymentService.approvePayment(order)
+        val result = paymentService.approve(order)
 
         // then
         assertThat(result.paymentState).isEqualTo(PaymentState.SUCCESS)

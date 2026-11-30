@@ -6,7 +6,7 @@ import com.coffee.gu.coupon.QCouponEntity.couponEntity
 import com.coffee.gu.coupon.QIssuedCouponEntity.issuedCouponEntity
 import com.coffee.gu.enums.EntityStatus
 import com.querydsl.jpa.impl.JPAQueryFactory
-import org.springframework.data.repository.findByIdOrNull
+import jakarta.persistence.LockModeType
 import org.springframework.stereotype.Repository
 
 @Repository
@@ -51,26 +51,40 @@ class IssuedCouponRepositoryImpl(
             .fetchFirst() != null
     }
 
-    override fun findById(issuedCouponId: Long): IssuedCoupon {
-        val issuedCoupon = issuedCouponJpaRepository.findByIdOrNull(issuedCouponId)
-            ?: throw CoreException(ErrorType.NOT_FOUND_DATA)
-        val coupon = jpaQueryFactory
-            .selectFrom(couponEntity)
-            .where(couponEntity.id.eq(issuedCoupon.couponId))
+    override fun findByIdWithLock(issuedCouponId: Long): IssuedCoupon {
+        val issuedCoupon = jpaQueryFactory
+            .selectFrom(issuedCouponEntity)
+            .where(
+                issuedCouponEntity.id.eq(issuedCouponId),
+                issuedCouponEntity.entityStatus.eq(EntityStatus.ACTIVE),
+            )
+            .setLockMode(LockModeType.PESSIMISTIC_WRITE)
             .fetchFirst()
-
-        return issuedCoupon.toModel(coupon?.toModel() ?: throw CoreException(ErrorType.NOT_FOUND_DATA))
+            ?: throw CoreException(ErrorType.NOT_FOUND_DATA)
+        return toModelWithCoupon(issuedCoupon)
     }
 
-    override fun findAllByIdIn(issuedCouponIds: List<Long>): List<IssuedCoupon> {
+    override fun findAllByIdInWithLock(issuedCouponIds: List<Long>): List<IssuedCoupon> {
+        if (issuedCouponIds.isEmpty()) return emptyList()
         val issuedCoupons = jpaQueryFactory
             .selectFrom(issuedCouponEntity)
             .where(
                 issuedCouponEntity.id.`in`(issuedCouponIds),
                 issuedCouponEntity.entityStatus.eq(EntityStatus.ACTIVE),
             )
+            .orderBy(issuedCouponEntity.id.asc())
+            .setLockMode(LockModeType.PESSIMISTIC_WRITE)
             .fetch()
         return getIssuedCoupons(issuedCoupons)
+    }
+
+    private fun toModelWithCoupon(issuedCoupon: IssuedCouponEntity): IssuedCoupon {
+        val coupon = jpaQueryFactory
+            .selectFrom(couponEntity)
+            .where(couponEntity.id.eq(issuedCoupon.couponId))
+            .fetchFirst()
+
+        return issuedCoupon.toModel(coupon?.toModel() ?: throw CoreException(ErrorType.NOT_FOUND_DATA))
     }
 
     private fun getIssuedCoupons(issuedCoupons: List<IssuedCouponEntity>): List<IssuedCoupon> {

@@ -3,47 +3,18 @@ package com.coffee.gu.cancel
 import com.coffee.gu.CoreException
 import com.coffee.gu.ErrorType
 import com.coffee.gu.Principal
-import com.coffee.gu.enums.OrderState
 import com.coffee.gu.enums.PaymentState
-import com.coffee.gu.order.Order
 import com.coffee.gu.payment.Payment
-import com.coffee.gu.stamp.StampRevertManager
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import org.mockito.InjectMocks
-import org.mockito.Mock
-import org.mockito.junit.jupiter.MockitoExtension
-import org.mockito.kotlin.verify
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
-@ExtendWith(MockitoExtension::class)
 class CancelValidatorTest {
 
-    @Mock
-    private lateinit var stampRevertManager: StampRevertManager
-
-    @InjectMocks
-    private lateinit var cancelValidator: CancelValidator
-
-    private lateinit var order: Order
-
-    @BeforeEach
-    fun setUp() {
-        order = Order(
-            key = "ORDER-VAL-1",
-            name = "아메리카노",
-            principal = Principal.user("U1"),
-            storeId = 1L,
-            totalPrice = BigDecimal.valueOf(3000),
-            state = OrderState.PAID,
-            lines = emptyList()
-        )
-    }
+    private val cancelValidator = CancelValidator()
 
     @Test
     @DisplayName("결제 상태가 SUCCESS인 일반 취소 대상은 검증을 통과한다")
@@ -67,9 +38,8 @@ class CancelValidatorTest {
         )
 
         // when & then
-        assertThatCode { cancelValidator.validate(order, payment) }
+        assertThatCode { cancelValidator.validate(payment) }
             .doesNotThrowAnyException()
-        verify(stampRevertManager).validateRevertable(order)
     }
 
     @Test
@@ -94,9 +64,8 @@ class CancelValidatorTest {
         )
 
         // when & then
-        assertThatCode { cancelValidator.validate(order, payment) }
+        assertThatCode { cancelValidator.validate(payment) }
             .doesNotThrowAnyException()
-        verify(stampRevertManager).validateRevertable(order)
     }
 
     @Test
@@ -121,7 +90,7 @@ class CancelValidatorTest {
         )
 
         // when & then
-        assertThatThrownBy { cancelValidator.validate(order, pendingPayment) }
+        assertThatThrownBy { cancelValidator.validate(pendingPayment) }
             .isInstanceOf(CoreException::class.java)
             .extracting("errorType")
             .isEqualTo(ErrorType.PAYMENT_INVALID_STATE)
@@ -149,7 +118,7 @@ class CancelValidatorTest {
         )
 
         // when & then
-        assertThatThrownBy { cancelValidator.validate(order, failedPaymentWithoutKey) }
+        assertThatThrownBy { cancelValidator.validate(failedPaymentWithoutKey) }
             .isInstanceOf(CoreException::class.java)
             .extracting("errorType")
             .isEqualTo(ErrorType.PAYMENT_INVALID_STATE)

@@ -2,7 +2,6 @@ package com.coffee.gu.menu
 
 import com.coffee.gu.OffsetLimit
 import java.time.LocalDateTime
-import java.util.Optional
 
 interface MenuRepository {
     fun findByCategoryId(categoryId: Long, offsetLimit: OffsetLimit): List<Menu>

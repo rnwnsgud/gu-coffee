@@ -10,31 +10,24 @@ class StampRewardPlanner(
     private val stampRepository: StampRepository,
 ) {
     fun plan(event: StampEarnEvent): StampRewardPlan {
-        val availableCount = stampRepository.countAvailableStamps(
+        val availableStamps = stampRepository.getAvailableStampsForUpdate(
             event.principal.key,
-            LocalDateTime.now()
-        ).toInt()
+            LocalDateTime.now(),
+        )
 
-        val couponIssueCount = availableCount / Coupon.REWARD_COUPON_STAMP_COUNT
-
+        val couponIssueCount = availableStamps.size / Coupon.REWARD_COUPON_STAMP_COUNT
         if (couponIssueCount <= 0) {
             return StampRewardPlan.empty(event.principal)
         }
 
         val stampUseCount = couponIssueCount * Coupon.REWARD_COUPON_STAMP_COUNT
-
-        val stampsToUse = stampRepository.getAvailableStamps(
-            event.principal.key,
-            LocalDateTime.now(),
-            0,
-            stampUseCount
-        )
+        val stampsToUse = availableStamps.take(stampUseCount)
 
         return StampRewardPlan(
             event.principal,
             couponIssueCount,
             stampUseCount,
-            stampsToUse
+            stampsToUse,
         )
     }
 }

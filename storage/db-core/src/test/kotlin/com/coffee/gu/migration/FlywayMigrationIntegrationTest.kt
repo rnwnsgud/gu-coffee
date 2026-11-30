@@ -88,11 +88,17 @@ class FlywayMigrationIntegrationTest {
         )
         assertThat(v7Count).isEqualTo(1)
 
+        val v8Count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM \"flyway_schema_history\" WHERE \"version\" = '8' AND \"success\" = TRUE",
+            Int::class.java
+        )
+        assertThat(v8Count).isEqualTo(1)
+
         // 2. Flyway info API로 마이그레이션 상태 검증
         val current = flyway.info().current()
         assertThat(current).isNotNull
-        assertThat(current?.version?.version).isEqualTo("7")
-        assertThat(current?.description).isEqualTo("add store device")
+        assertThat(current?.version?.version).isEqualTo("8")
+        assertThat(current?.description).isEqualTo("replace issued coupon unique with issue key")
         assertThat(current?.state?.isApplied).isTrue()
     }
 

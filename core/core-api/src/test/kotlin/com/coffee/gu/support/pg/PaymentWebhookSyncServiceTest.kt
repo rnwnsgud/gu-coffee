@@ -27,7 +27,7 @@ import com.coffee.gu.payment.PaymentManager
 import com.coffee.gu.payment.PaymentReader
 import com.coffee.gu.payment.PaymentWebhookCommand
 import com.coffee.gu.payment.PaymentWebhookSyncAction
-import com.coffee.gu.stamp.StampHandler
+import com.coffee.gu.stamp.StampRevertManager
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -49,7 +49,7 @@ class PaymentWebhookSyncServiceTest {
     private val paymentManager: PaymentManager = mock()
     private val orderManager: OrderManager = mock()
     private val issuedCouponManager: IssuedCouponManager = mock()
-    private val stampHandler: StampHandler = mock()
+    private val stampRevertManager: StampRevertManager = mock()
     private val limitedMenuStockManager: LimitedMenuStockManager = mock()
     private val cancelManager: CancelManager = mock()
     private val transactionHistoryManager: TransactionHistoryManager = mock()
@@ -66,7 +66,7 @@ class PaymentWebhookSyncServiceTest {
         cancelRollbacker = CancelRollbacker(
             orderManager = orderManager,
             issuedCouponManager = issuedCouponManager,
-            stampHandler = stampHandler,
+            stampRevertManager = stampRevertManager,
             limitedMenuStockManager = limitedMenuStockManager,
         )
         cancelRecorder = CancelRecorder(
@@ -182,7 +182,7 @@ class PaymentWebhookSyncServiceTest {
             nowEpochMillis = any(),
         )
         then(issuedCouponManager).should().revert(order.principal, 55L)
-        then(stampHandler).should().revert(order)
+        then(stampRevertManager).should().revert(order)
         then(transactionHistoryManager).should().record(
             TransactionType.CANCEL,
             order,
@@ -225,7 +225,7 @@ class PaymentWebhookSyncServiceTest {
             restoreDbSoldQuantity = eq(false),
             nowEpochMillis = any(),
         )
-        then(stampHandler).should(never()).revert(any())
+        then(stampRevertManager).should(never()).revert(any())
     }
 
     private fun createSampleOrder(state: OrderState): Order {

@@ -10,8 +10,4 @@ class StoreDeviceRepositoryImpl(
     override fun findByApiKeyHash(apiKeyHash: String): StoreDevice? {
         return storeDeviceJpaRepository.findByApiKeyHash(apiKeyHash)?.toModel()
     }
-
-    override fun save(device: StoreDevice): StoreDevice {
-        return storeDeviceJpaRepository.save(StoreDeviceEntity.from(device)).toModel()
-    }
 }

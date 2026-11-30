@@ -10,16 +10,6 @@ class LimitedMenuManager(
     private val limitedMenuRepository: LimitedMenuRepository,
 ) {
     @Transactional
-    fun create(limitedMenu: LimitedMenu): LimitedMenu {
-        return limitedMenuRepository.save(limitedMenu)
-    }
-
-    @Transactional
-    fun save(limitedMenu: LimitedMenu): LimitedMenu {
-        return limitedMenuRepository.save(limitedMenu)
-    }
-
-    @Transactional
     fun increaseSoldQuantity(menuId: Long, quantity: Int): LimitedMenu {
         val limitedMenu = limitedMenuRepository.findByMenuIdWithLock(menuId)
             ?: throw CoreException(ErrorType.NOT_FOUND_DATA)

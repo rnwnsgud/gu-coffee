@@ -23,10 +23,6 @@ class LimitedMenuStockManager(
         return reservationManager.getAvailableStock(menuId, nowEpochMillis)
     }
 
-    fun initializeStock(menuId: Long, totalQuantity: Int) {
-        reservationManager.initializeStock(menuId, totalQuantity)
-    }
-
     fun reserveIfLimited(
         orderKey: String,
         principalKey: String,

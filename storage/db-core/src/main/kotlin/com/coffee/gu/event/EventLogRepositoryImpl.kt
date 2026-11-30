@@ -54,17 +54,6 @@ class EventLogRepositoryImpl(
     }
 
     @Transactional
-    override fun republish(eventIds: Collection<String>) {
-        jpaQueryFactory
-            .update(eventLogEntity)
-            .set(eventLogEntity.isPublished, true)
-            .set(eventLogEntity.status, EventLogStatus.SUCCESS)
-            .set(eventLogEntity.publishedAt, LocalDateTime.now())
-            .where(eventLogEntity.eventId.`in`(eventIds))
-            .execute()
-    }
-
-    @Transactional
     override fun increaseRetryCount(eventId: String) {
         jpaQueryFactory
             .update(eventLogEntity)

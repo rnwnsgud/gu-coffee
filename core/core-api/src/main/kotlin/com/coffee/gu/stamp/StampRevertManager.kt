@@ -15,14 +15,29 @@ class StampRevertManager(
     private val issuedCouponRepository: IssuedCouponRepository,
     private val stampRecorder: StampRecorder,
 ) {
-    fun validateRevertable(order: Order) {
-        val plan = stampRevertPlanner.plan(order)
+    @Transactional
+    fun prepareCancel(order: Order): List<IssuedCoupon> {
+        val plan = stampRevertPlanner.planWithLock(order)
+        if (plan.isEmpty) return emptyList()
         validate(plan)
+        if (!plan.hasRewardCouponsToCancel()) return emptyList()
+        val newlyPreparedCoupons = plan.rewardCouponsToCancel.filter { it.isUsable }
+        plan.rewardCouponsToCancel.forEach { it.prepareCancel() }
+        issuedCouponRepository.saveAll(plan.rewardCouponsToCancel)
+        return newlyPreparedCoupons
+    }
+
+    @Transactional
+    fun releaseCancelPreparation(rewardCoupons: List<IssuedCoupon>) {
+        if (rewardCoupons.isEmpty()) return
+        val lockedCoupons = issuedCouponRepository.findAllByIdInWithLock(rewardCoupons.map { it.id })
+        lockedCoupons.forEach { it.releaseCancelPreparation() }
+        issuedCouponRepository.saveAll(lockedCoupons)
     }
 
     @Transactional
     fun revert(order: Order) {
-        val plan = stampRevertPlanner.plan(order)
+        val plan = stampRevertPlanner.planWithLock(order)
         if (plan.isEmpty) return
         validate(plan)
         cancelRewardCoupons(plan)

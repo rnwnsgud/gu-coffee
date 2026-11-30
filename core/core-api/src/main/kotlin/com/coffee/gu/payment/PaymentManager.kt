@@ -1,8 +1,11 @@
 package com.coffee.gu.payment
 
+import com.coffee.gu.CoreException
+import com.coffee.gu.ErrorType
 import com.coffee.gu.PGConfirmResult
 import com.coffee.gu.enums.PaymentMethod
 import com.coffee.gu.order.Order
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
@@ -12,8 +15,12 @@ class PaymentManager(
     private val paymentRepository: PaymentRepository,
 ) {
     fun createPayment(order: Order, paymentDiscount: PaymentDiscount): Long {
-        val payment = paymentRepository.save(Payment.create(order, paymentDiscount))
-        return payment.id
+        return try {
+            val payment = paymentRepository.save(Payment.create(order, paymentDiscount))
+            payment.id
+        } catch (e: DataIntegrityViolationException) {
+            throw CoreException(ErrorType.PAYMENT_ALREADY_EXISTS)
+        }
     }
 
     @Transactional

@@ -27,20 +27,16 @@ class StampRewardPlannerTest {
     private lateinit var stampRewardPlanner: StampRewardPlanner
 
     @Test
-    @DisplayName("사용 가능한 스탬프가 25개일 경우, 20개의 스탬프를 사용하여 2개의 쿠폰을 발급하는 StampRewardPlan을 수립한다")
-    fun plan_SuccessWith20Stamps() {
+    @DisplayName("사용 가능한 스탬프가 25개일 경우, FOR UPDATE 단일 조회 결과에서 20개만 선택하여 2개의 쿠폰을 발급하는 StampRewardPlan을 수립한다")
+    fun plan_SuccessWith25Stamps() {
         // given
         val principal = Principal.user("U100")
         val event = StampEarnEvent(principal, 1L, "강남점")
-
-        given(stampRepository.countAvailableStamps(any(), any()))
-            .willReturn(25L)
-
-        val mockStamps = (1L..20L).map { i ->
+        val mockStamps = (1L..25L).map { i ->
             Stamp(i, "ORDER-KEY", principal, StampState.EARNED, LocalDateTime.now(), LocalDateTime.now().plusDays(30))
         }
 
-        given(stampRepository.getAvailableStamps(any(), any(), any(), any()))
+        given(stampRepository.getAvailableStampsForUpdate(any(), any()))
             .willReturn(mockStamps)
 
         // when
@@ -51,6 +47,30 @@ class StampRewardPlannerTest {
         assertThat(plan.couponIssueCount).isEqualTo(2)
         assertThat(plan.stampUseCount).isEqualTo(20)
         assertThat(plan.stampsToUse).hasSize(20)
+        assertThat(plan.stampsToUse.map { it.id }).containsExactlyElementsOf((1L..20L).toList())
+    }
+
+    @Test
+    @DisplayName("사용 가능한 스탬프가 15개일 경우, 10개만 사용하여 1개의 쿠폰을 발급하고 나머지 5개는 유지한다")
+    fun plan_SuccessWith15Stamps() {
+        // given
+        val principal = Principal.user("U100")
+        val event = StampEarnEvent(principal, 1L, "강남점")
+        val mockStamps = (1L..15L).map { i ->
+            Stamp(i, "ORDER-KEY", principal, StampState.EARNED, LocalDateTime.now(), LocalDateTime.now().plusDays(30))
+        }
+
+        given(stampRepository.getAvailableStampsForUpdate(any(), any()))
+            .willReturn(mockStamps)
+
+        // when
+        val plan = stampRewardPlanner.plan(event)
+
+        // then
+        assertThat(plan.isEmpty).isFalse()
+        assertThat(plan.couponIssueCount).isEqualTo(1)
+        assertThat(plan.stampUseCount).isEqualTo(10)
+        assertThat(plan.stampsToUse).hasSize(10)
     }
 
     @Test
@@ -59,9 +79,12 @@ class StampRewardPlannerTest {
         // given
         val principal = Principal.user("U100")
         val event = StampEarnEvent(principal, 1L, "강남점")
+        val mockStamps = (1L..9L).map { i ->
+            Stamp(i, "ORDER-KEY", principal, StampState.EARNED, LocalDateTime.now(), LocalDateTime.now().plusDays(30))
+        }
 
-        given(stampRepository.countAvailableStamps(any(), any()))
-            .willReturn(9L)
+        given(stampRepository.getAvailableStampsForUpdate(any(), any()))
+            .willReturn(mockStamps)
 
         // when
         val plan = stampRewardPlanner.plan(event)
@@ -69,5 +92,6 @@ class StampRewardPlannerTest {
         // then
         assertThat(plan.isEmpty).isTrue()
         assertThat(plan.couponIssueCount).isEqualTo(0)
+        assertThat(plan.stampsToUse).isEmpty()
     }
 }

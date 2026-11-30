@@ -22,14 +22,14 @@ class PaymentController(
     private val issuedCouponService: IssuedCouponService,
 ) {
     @PostMapping("/v1/payments")
-    fun createPayment(
+    fun create(
         @Authenticated principal: Principal,
         @RequestBody request: CreatePaymentRequest,
     ): ApiResponse<CreatePaymentResponse> {
         val order = orderService.getOrder(request.orderKey, OrderState.CREATED)
         order.validateOwner(principal)
         val issuedCoupons = issuedCouponService.getIssuedCouponsForCheckout(principal, order)
-        val paymentId = paymentService.createPayment(order, request.toPaymentDiscount(issuedCoupons, order.totalPrice))
+        val paymentId = paymentService.create(order, request.toPaymentDiscount(issuedCoupons, order.totalPrice))
         return ApiResponse.success(CreatePaymentResponse(paymentId))
     }
 
@@ -40,7 +40,7 @@ class PaymentController(
     ): ApiResponse<PaymentResponse> {
         val order = orderService.getOrder(orderId)
         order.validateOwner(principal)
-        val result = paymentService.approvePayment(order)
+        val result = paymentService.approve(order)
         return ApiResponse.success(PaymentResponse(result.paymentState))
     }
 }

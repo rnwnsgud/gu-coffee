@@ -13,7 +13,6 @@ import com.coffee.gu.event.OutboxEventPublisher
 import com.coffee.gu.menu.LimitedMenuStockManager
 import com.coffee.gu.order.Order
 import com.coffee.gu.order.OrderManager
-import com.coffee.gu.stamp.StampHandler
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName

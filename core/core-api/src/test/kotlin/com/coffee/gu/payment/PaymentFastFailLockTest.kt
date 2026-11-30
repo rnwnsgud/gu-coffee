@@ -4,7 +4,6 @@ import com.coffee.gu.CoreException
 import com.coffee.gu.PGConfirmResult
 import com.coffee.gu.PGPayment
 import com.coffee.gu.PaymentGateway
-import com.coffee.gu.PaymentGatewayConfirm
 import com.coffee.gu.PaymentGatewayStatus
 import com.coffee.gu.Principal
 import com.coffee.gu.enums.OrderState
@@ -82,7 +81,7 @@ class PaymentFastFailLockTest {
         val order = Order(orderKey, "아메리카노 1잔", user, storeId, amount, OrderState.CREATED, listOf(line))
         orderRepository.create(order)
 
-        paymentService.createPayment(order, PaymentDiscount.of(emptyList(), null, amount))
+        paymentService.create(order, PaymentDiscount.of(emptyList(), null, amount))
 
         val dbPayment = paymentRepository.findByOrderKey(orderKey)
         val exactAmount = dbPayment.amount
@@ -108,7 +107,7 @@ class PaymentFastFailLockTest {
             futures.add(executorService.submit<PaymentApprovalResult> {
                 startLatch.await()
                 try {
-                    paymentService.approvePayment(order)
+                    paymentService.approve(order)
                 } finally {
                     endLatch.countDown()
                 }

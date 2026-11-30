@@ -3,6 +3,8 @@ package com.coffee.gu.architecture
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
+import com.tngtech.archunit.core.domain.JavaMethod
+import com.tngtech.archunit.core.domain.JavaModifier
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
 import com.tngtech.archunit.lang.ArchCondition
@@ -221,5 +223,162 @@ class ArchitectureTest {
             .should().dependOnClassesThat(resideInCoreApi.or(resideInPartnerApi).or(resideInStoreDeviceApi).or(resideInDeliveryWebhookApi))
             .because("결제 웹훅 전용 어댑터 모듈(payment-webhook-api)은 타 진입점 모듈에 의존해서는 안 되며, 도메인 협력은 core-domain을 통해서만 이루어져야 합니다.")
             .check(importedClasses)
+    }
+
+    @Test
+    @DisplayName("[규칙 11] JPA 엔티티(@Entity)는 @ManyToOne, @OneToOne, @OneToMany, @ManyToMany 직접 객체 참조를 금지하고 ID 참조만 사용한다")
+    fun jpaEntitiesShouldNotUseDirectAssociationMappings() {
+        val forbiddenAnnotations = setOf(
+            "jakarta.persistence.ManyToOne",
+            "jakarta.persistence.OneToOne",
+            "jakarta.persistence.OneToMany",
+            "jakarta.persistence.ManyToMany",
+        )
+
+        classes()
+            .that().areAnnotatedWith("jakarta.persistence.Entity")
+            .should(object : ArchCondition<JavaClass>("not use JPA direct association annotations") {
+                override fun check(item: JavaClass, events: ConditionEvents) {
+                    item.fields.forEach { field ->
+                        field.annotations
+                            .filter { it.rawType.name in forbiddenAnnotations }
+                            .forEach { annotation ->
+                                events.add(
+                                    SimpleConditionEvent.violated(
+                                        field,
+                                        "${item.simpleName}.${field.name}에 금지된 연관관계 어노테이션 @${annotation.rawType.simpleName}이 사용되었습니다. ID 참조를 사용하세요.",
+                                    ),
+                                )
+                            }
+                    }
+                    item.methods.forEach { method ->
+                        method.annotations
+                            .filter { it.rawType.name in forbiddenAnnotations }
+                            .forEach { annotation ->
+                                events.add(
+                                    SimpleConditionEvent.violated(
+                                        method,
+                                        "${item.simpleName}.${method.name}()에 금지된 연관관계 어노테이션 @${annotation.rawType.simpleName}이 사용되었습니다. ID 참조를 사용하세요.",
+                                    ),
+                                )
+                            }
+                    }
+                }
+            })
+            .because("JPA 엔티티 간 직접 객체 참조(@ManyToOne/@OneToOne/@OneToMany/@ManyToMany) 대신 식별자(ID) 참조를 사용해야 합니다.")
+            .check(importedClasses)
+    }
+
+    @Test
+    @DisplayName("[규칙 12] 도메인·API·Repository 계층은 java.util.Optional 대신 Kotlin Nullable(T?) 및 findByIdOrNull을 사용한다")
+    fun shouldNotUseJavaOptionalInKotlinModules() {
+        noClasses()
+            .that(resideInCoreDomain.or(resideInEntryPointModules).or(resideInDbCore))
+            .should().dependOnClassesThat().haveFullyQualifiedName("java.util.Optional")
+            .because("도메인 모델, Service, Repository 계층에서는 java.util.Optional 대신 Kotlin Nullable(T?)과 findByIdOrNull()을 사용해야 합니다.")
+            .check(importedClasses)
+    }
+
+    @Test
+    @DisplayName("[규칙 13] *Finder, *Manager, *Repository 계층에는 프로덕션 코드에서 호출되지 않는 미사용 public 메서드가 없어야 한다")
+    fun finderManagerAndRepositoryShouldNotHaveUnusedPublicMethods() {
+        val objectMethodNames = setOf("equals", "hashCode", "toString")
+        val frameworkEntryAnnotations = setOf(
+            "org.springframework.context.event.EventListener",
+            "org.springframework.transaction.event.TransactionalEventListener",
+            "org.springframework.kafka.annotation.KafkaListener",
+            "org.springframework.scheduling.annotation.Scheduled",
+            "jakarta.annotation.PostConstruct",
+            "jakarta.annotation.PreDestroy",
+        )
+        // DIP 준수 하에 core-api 통합 테스트가 마스터 데이터를 적재하기 위해 호출하는 Repository 저장 메서드만 명시 허용
+        // (*Finder, *Manager는 예외 0건)
+        val testFixtureOnlyRepositoryMethods = setOf(
+            "StoreRepository.save",
+            "ExternalMenuMappingRepository.saveAll",
+            "IngredientRepository.saveAll",
+            "MenuRecipeRepository.saveAll",
+        )
+
+        val isUnusedMethodAuditTarget = DescribedPredicate.describe<JavaClass>("be a *Finder, *Manager, or domain *Repository") { javaClass ->
+            val name = javaClass.simpleName
+            val isDomainRepository = javaClass.isInterface &&
+                name.endsWith("Repository") &&
+                !name.endsWith("JpaRepository") &&
+                (resideInCoreDomain.test(javaClass) || javaClass.source.orElse(null)?.uri?.toString()?.contains("support/event") == true)
+            val isFinderOrManager = !javaClass.isInterface &&
+                (name.endsWith("Finder") || name.endsWith("Manager")) &&
+                resideInEntryPointModules.test(javaClass)
+            isDomainRepository || isFinderOrManager
+        }
+
+        classes()
+            .that(isUnusedMethodAuditTarget)
+            .should(object : ArchCondition<JavaClass>("have no unused public methods") {
+                override fun check(item: JavaClass, events: ConditionEvents) {
+                    val superTypeMethodSignatures = collectSuperTypeMethodSignatures(item)
+
+                    item.methods
+                        .filter { method ->
+                            method.modifiers.contains(JavaModifier.PUBLIC) &&
+                                !method.modifiers.contains(JavaModifier.SYNTHETIC) &&
+                                !method.modifiers.contains(JavaModifier.BRIDGE) &&
+                                !method.name.contains("$") &&
+                                method.name !in objectMethodNames &&
+                                method.annotations.none { it.rawType.name in frameworkEntryAnnotations } &&
+                                "${item.simpleName}.${method.name}" !in testFixtureOnlyRepositoryMethods &&
+                                signatureOf(method) !in superTypeMethodSignatures
+                        }
+                        .forEach { method ->
+                            if (!hasProductionCaller(item, method)) {
+                                events.add(
+                                    SimpleConditionEvent.violated(
+                                        method,
+                                        "${item.simpleName}.${method.name}(${method.rawParameterTypes.joinToString { it.simpleName }})는 프로덕션 코드에서 호출되지 않는 미사용 메서드입니다.",
+                                    ),
+                                )
+                            }
+                        }
+                }
+            })
+            .because("호출자가 없는 *Finder/*Manager/*Repository 메서드는 데드 코드이므로 즉시 삭제해야 합니다.")
+            .check(importedClasses)
+    }
+
+    private fun collectSuperTypeMethodSignatures(item: JavaClass): Set<String> {
+        val signatures = mutableSetOf<String>()
+        item.allRawInterfaces.forEach { iface ->
+            iface.methods.forEach { signatures.add(signatureOf(it)) }
+        }
+        item.allRawSuperclasses
+            .filter { it.name != Any::class.java.name && it.name != "java.lang.Object" }
+            .forEach { superClass ->
+                superClass.methods.forEach { signatures.add(signatureOf(it)) }
+            }
+        return signatures
+    }
+
+    private fun signatureOf(method: JavaMethod): String {
+        val params = method.rawParameterTypes.joinToString(",") { it.name }
+        return "${method.name}($params)"
+    }
+
+    private fun hasProductionCaller(owner: JavaClass, method: JavaMethod): Boolean {
+        val defaultBridgeName = "${method.name}\$default"
+        val directCallers = method.callsOfSelf.filter { call ->
+            !(call.originOwner == owner && call.origin.name == defaultBridgeName)
+        }
+        if (directCallers.isNotEmpty()) return true
+
+        val defaultBridgeCallers = owner.methods
+            .filter { it.name == defaultBridgeName }
+            .flatMap { it.callsOfSelf }
+        if (defaultBridgeCallers.isNotEmpty()) return true
+
+        return owner.subclasses.any { sub ->
+            sub.methods
+                .filter { signatureOf(it) == signatureOf(method) }
+                .any { subMethod -> subMethod.callsOfSelf.isNotEmpty() }
+        }
     }
 }
