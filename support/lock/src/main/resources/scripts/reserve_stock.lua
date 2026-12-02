@@ -1,44 +1,64 @@
-if redis.call('EXISTS', KEYS[1]) == 0 then
-    return -2
+-- KEYS
+local stockKey          = KEYS[1]  -- STRING: 가용 재고
+local expiryZSetKey     = KEYS[2]  -- ZSET:   orderKey -> expireEpochMillis
+local reservedQtyKey    = KEYS[3]  -- HASH:   orderKey -> 선점 수량
+local reservedUserKey   = KEYS[4]  -- HASH:   orderKey -> principalKey
+local dailyUsersSetKey  = KEYS[5]  -- SET:    당일 구매 principalKey 집합
+
+-- ARGV
+local orderKey          = ARGV[1]
+local principalKey      = ARGV[2]
+local reqQty            = tonumber(ARGV[3])
+local nowEpochMillis    = ARGV[4]
+local expireEpochMillis = ARGV[5]
+
+-- Constants
+local DAILY_USERS_TTL_SECONDS  = 172800  -- 48시간
+local RESULT_RESERVED          = 1
+local RESULT_SOLD_OUT          = 0
+local RESULT_ALREADY_PURCHASED = -1
+local RESULT_NOT_INITIALIZED   = -2
+
+if redis.call('EXISTS', stockKey) == 0 then
+    return RESULT_NOT_INITIALIZED
 end
 
-local expiredOrders = redis.call('ZRANGE', KEYS[2], '-inf', ARGV[4], 'BYSCORE')
-for _, expiredOrderKey in ipairs(expiredOrders) do
-    local expiredQty = tonumber(redis.call('HGET', KEYS[3], expiredOrderKey) or '0')
-    local expiredUser = redis.call('HGET', KEYS[4], expiredOrderKey)
+local expiredOrderKeys = redis.call('ZRANGE', expiryZSetKey, '-inf', nowEpochMillis, 'BYSCORE')
+for _, expiredOrderKey in ipairs(expiredOrderKeys) do
+    local expiredQty = tonumber(redis.call('HGET', reservedQtyKey, expiredOrderKey) or '0')
+    local expiredUser = redis.call('HGET', reservedUserKey, expiredOrderKey)
     if expiredQty > 0 then
-        redis.call('INCRBY', KEYS[1], expiredQty)
+        redis.call('INCRBY', stockKey, expiredQty)
     end
-    redis.call('HDEL', KEYS[3], expiredOrderKey)
-    redis.call('HDEL', KEYS[4], expiredOrderKey)
+    redis.call('HDEL', reservedQtyKey, expiredOrderKey)
+    redis.call('HDEL', reservedUserKey, expiredOrderKey)
     if expiredUser then
-        redis.call('SREM', KEYS[5], expiredUser)
+        redis.call('SREM', dailyUsersSetKey, expiredUser)
     end
 end
-if #expiredOrders > 0 then
-    redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', ARGV[4])
+if #expiredOrderKeys > 0 then
+    redis.call('ZREMRANGEBYSCORE', expiryZSetKey, '-inf', nowEpochMillis)
 end
 
-if redis.call('HEXISTS', KEYS[3], ARGV[1]) == 1 then
-    return 1
+if redis.call('HEXISTS', reservedQtyKey, orderKey) == 1 then
+    return RESULT_RESERVED
 end
 
-if redis.call('SISMEMBER', KEYS[5], ARGV[2]) == 1 then
-    return -1
+if redis.call('SISMEMBER', dailyUsersSetKey, principalKey) == 1 then
+    return RESULT_ALREADY_PURCHASED
 end
 
-local available = tonumber(redis.call('GET', KEYS[1]) or '0')
-local reqQty = tonumber(ARGV[3])
+local available = tonumber(redis.call('GET', stockKey) or '0')
 if available < reqQty then
-    return 0
+    return RESULT_SOLD_OUT
 end
 
-redis.call('DECRBY', KEYS[1], reqQty)
-redis.call('ZADD', KEYS[2], ARGV[5], ARGV[1])
-redis.call('HSET', KEYS[3], ARGV[1], reqQty)
-redis.call('HSET', KEYS[4], ARGV[1], ARGV[2])
-redis.call('SADD', KEYS[5], ARGV[2])
-if redis.call('TTL', KEYS[5]) < 0 then
-    redis.call('EXPIRE', KEYS[5], 172800)
+redis.call('DECRBY', stockKey, reqQty)
+redis.call('ZADD', expiryZSetKey, expireEpochMillis, orderKey)
+redis.call('HSET', reservedQtyKey, orderKey, reqQty)
+redis.call('HSET', reservedUserKey, orderKey, principalKey)
+redis.call('SADD', dailyUsersSetKey, principalKey)
+if redis.call('TTL', dailyUsersSetKey) < 0 then
+    redis.call('EXPIRE', dailyUsersSetKey, DAILY_USERS_TTL_SECONDS)
 end
-return 1
+return RESULT_RESERVED
