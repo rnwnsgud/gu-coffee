@@ -30,7 +30,7 @@ class LimitedMenuStockManager(
         ttlMillis: Long = defaultReservationTtlMillis,
         nowEpochMillis: Long = System.currentTimeMillis(),
     ) {
-        val policies = findLimitedMenuPoliciesInOrder(menuQuantities).sortedBy { it.menuId }
+        val policies = findLimitedMenuPoliciesInOrder(menuQuantities)
         if (policies.isEmpty()) return
 
         policies.forEach { policy ->
@@ -79,7 +79,7 @@ class LimitedMenuStockManager(
         menuQuantities: Map<Long, Int>,
         nowEpochMillis: Long = System.currentTimeMillis(),
     ): ConfirmationResult {
-        val policies = findLimitedMenuPoliciesInOrder(menuQuantities).sortedBy { it.menuId }
+        val policies = findLimitedMenuPoliciesInOrder(menuQuantities)
         if (policies.isEmpty()) return ConfirmationResult.CONFIRMED
 
         policies.forEach { policy ->
@@ -155,13 +155,10 @@ class LimitedMenuStockManager(
         if (menuQuantities.isEmpty()) return emptyList()
         val policies = limitedMenuFinder.getAllActivePolicies()
         val requestedIds = menuQuantities.keys
-        return policies.filter { it.menuId in requestedIds }
+        return policies.filter { it.menuId in requestedIds }.sortedBy { it.menuId }
     }
 
     private fun findLimitedMenuIdsInOrder(menuQuantities: Map<Long, Int>): List<Long> {
-        if (menuQuantities.isEmpty()) return emptyList()
-        val policies = limitedMenuFinder.getAllActivePolicies()
-        val requestedIds = menuQuantities.keys
-        return policies.map { it.menuId }.filter { it in requestedIds }
+        return findLimitedMenuPoliciesInOrder(menuQuantities).map { it.menuId }
     }
 }

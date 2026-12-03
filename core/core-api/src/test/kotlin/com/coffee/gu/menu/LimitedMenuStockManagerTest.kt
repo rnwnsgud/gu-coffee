@@ -13,6 +13,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.mockito.BDDMockito.given
 import org.mockito.BDDMockito.then
+import org.mockito.Mockito.inOrder
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -357,5 +358,33 @@ class LimitedMenuStockManagerTest {
         then(reservationManager).should().verifyAndConfirm(eq(100L), eq("ORD-001"), any())
         then(reservationManager).should().verifyAndConfirm(eq(200L), eq("ORD-001"), any())
         then(reservationManager).should(never()).release(any(), any(), any(), any(), any())
+    }
+
+    @Test
+    @DisplayName("활성 정책 목록이 정렬되어 있지 않아도 confirmSoldQuantityInDbIfLimited와 releaseIfLimited는 항상 menuId 오름차순으로 DB 락을 획득한다")
+    fun dbSoldQuantityUpdateAndRelease_alwaysFollowAscendingMenuIdOrder() {
+        // given: 캐시/DB 조회 결과가 menuId 역순(200L -> 100L)으로 반환되는 상황
+        given(limitedMenuFinder.getAllActivePolicies()).willReturn(
+            listOf(
+                LimitedMenuPolicy(200L, 1),
+                LimitedMenuPolicy(100L, 1),
+            )
+        )
+
+        // when
+        manager.confirmSoldQuantityInDbIfLimited(mapOf(200L to 1, 100L to 1))
+        manager.releaseIfLimited(
+            orderKey = "ORD-ORDER-TEST",
+            principalKey = "USER-001",
+            menuQuantities = mapOf(200L to 1, 100L to 1),
+            restoreDbSoldQuantity = true,
+        )
+
+        // then: 항상 100L -> 200L 오름차순으로 DB 락(FOR UPDATE) 호출
+        val order = inOrder(limitedMenuManager)
+        order.verify(limitedMenuManager).increaseSoldQuantity(100L, 1)
+        order.verify(limitedMenuManager).increaseSoldQuantity(200L, 1)
+        order.verify(limitedMenuManager).decreaseSoldQuantity(100L, 1)
+        order.verify(limitedMenuManager).decreaseSoldQuantity(200L, 1)
     }
 }
