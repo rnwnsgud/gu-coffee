@@ -161,17 +161,15 @@ sequenceDiagram
 <summary><b>6. Redis Cache-Aside 및 Fail-Open 설계</b></summary>
 
 - **문제 정의**:
-  - 메뉴 상세 조회 시 4단계 연관 데이터 조회(Menu $\to$ MenuOptionGroup $\to$ OptionGroup $\to$ Option)로 인해 반복 호출 시 DB 부담 증가.
-  - 캐시 만료 시 다수 요청이 일시에 DB로 집중되는 캐시 스탬피드 위험.
-  - Redis 인스턴스 장애나 타임아웃 발생 시 Spring 기본 에러 핸들러가 런타임 예외를 전파하여, DB가 정상이어도 메뉴 상세 API 전체가 실패하는 가용성 저하 발생.
+  - 메뉴 상세 조회 시 4단계 연관 데이터 조회(Menu $\to$ MenuOptionGroup $\to$ OptionGroup $\to$ Option)로 인해 반복 호출 시 결제·주문과 공유하는 DB 커넥션 풀 부담이 증가.
+  - Spring Data Redis 4.0의 기본 `nonLockingRedisCacheWriter`는 `@Cacheable(sync = true)` 경로에서 락을 잡지 않으므로, 캐시 만료 시 다수 요청이 일시에 DB로 몰리는 캐시 스탬피드 발생.
+  - Redis 장애나 타임아웃 시 런타임 예외가 전파되어 DB가 정상이어도 조회·관리자 API가 실패할 위험.
+  - `@Transactional` 내부에서 `@CacheEvict`가 커밋 전에 먼저 실행되면 커밋 직전 조회 요청이 구 데이터를 DB에서 읽어 캐시에 재적재하거나, 롤백 시에도 캐시가 삭제되는 정합성 문제 발생.
 - **해결 방안**:
-  - **Cache-Aside 패턴**: 단순 PK/IN 기반 조회를 유지하면서, 조립된 메뉴 상세 데이터는 Redis 기반 Cache-Aside 패턴을 구축하여 메모리에서 서빙.
-  - **캐시 스탬피드 방어**: `@Cacheable(sync = true)` 동기화 락을 적용하여 동일 키에 대한 동시 DB 접근을 단 1회로 직렬화.
-  - **Fail-Open 기반 DB 자동 우회**:
-    - `CachingConfigurer.errorHandler()`를 구현하여 일반 캐시 작업 실패 시 예외를 전파하지 않고 로깅 처리.
-    - `@Cacheable(sync = true)` 환경에서 Spring AOP가 기본 에러 핸들러를 거치지 않고 `Cache.get(key, valueLoader)`를 직접 호출하는 특성에 대응하기 위해, `FailOpenCacheManager` 및 `FailOpenCache` 데코레이터를 적용.
-    - Redis 연결 장애 시 예외를 흡수하고 `valueLoader.call()`을 호출하여 DB 원본 조회로 자동 우회하도록 구성. 비즈니스 예외(`ValueRetrievalException`)는 정상 전파.
-  - **캐시 정합성 관리**: 관리자 메뉴-옵션 매핑 수정 시 `@CacheEvict`를 통해 캐시를 즉시 무효화하여 데이터 일관성 유지.
+  - **Cache-Aside 패턴**: 단순 PK/IN 기반 조회를 유지하면서 조립된 메뉴 상세와 한정 메뉴 정책은 Redis 기반 Cache-Aside로 서빙하며, `FailOpenCacheManager`가 `InitializingBean` 초기화를 위임해 캐시별 Jackson 3 직렬화기(`JavaType` 포함)와 TTL 설정이 정상 적용되도록 구성.
+  - **키별 Lock Striping 스탬피드 방어**: `FailOpenCache.get(key, valueLoader)`에서 캐시 히트는 락 없는 빠른 경로로 반환하고, 미스 시에만 256개 `ReentrantLock` 배열과 이중 검사 잠금으로 동일 키의 동시 DB 조회를 1회로 직렬화하면서 다른 키 조회는 블로킹하지 않음.
+  - **Fail-Open 예외 격리**: Redis 조회·저장·삭제·초기화 중 발생한 런타임 예외는 로깅 후 흡수해 DB 우회 또는 무시 처리하고, `valueLoader`에서 발생한 도메인 예외는 `Cache.ValueRetrievalException`으로 감싸 원본 예외가 그대로 전파되도록 유지.
+  - **커밋 후 선택 무효화**: `FailOpenCacheManager`가 `TransactionAwareCacheDecorator(FailOpenCache)` 순서로 캐시를 감싸 `afterCommit` 시점에만 삭제를 실행하고, 커밋 후 Redis 장애가 나도 예외가 외부로 전파되지 않도록 방어. 관리자 메뉴-옵션 매핑 변경과 신규 옵션 추가 시 연결된 활성 메뉴 캐시만 무효화.
 
 </details>
 
@@ -408,8 +406,8 @@ sequenceDiagram
 | :--- | :--- | :--- | :--- |
 | **Menu** | `POST` | `/admin/v1/menu` | 신규 메뉴 등록 |
 | **Option Group** | `POST` | `/admin/v1/menu/option-group` | 옵션 그룹(온도, 사이즈 등) 등록 |
-| **Option** | `POST` | `/admin/v1/menu/option` | 세부 옵션(HOT/ICE, 샷 추가 등) 등록 |
-| **Mapping** | `POST` | `/admin/v1/menu/menu-option-group` | 메뉴에 옵션 그룹 매핑 |
+| **Option** | `POST` | `/admin/v1/menu/option` | 세부 옵션(HOT/ICE, 샷 추가 등) 등록 (연결 메뉴 캐시 무효화) |
+| **Mapping** | `POST` | `/admin/v1/menu/menu-option-group` | 메뉴에 옵션 그룹 매핑 (`@CacheEvict`) |
 | | `PUT` | `/admin/v1/menu/{menuId}/option-groups` | 메뉴-옵션 그룹 매핑 일괄 변경 (`@CacheEvict`) |
 
 #### 점포 파트너 API (`/v1/partner`)

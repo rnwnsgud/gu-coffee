@@ -3,7 +3,6 @@ package com.coffee.gu.menu
 import com.coffee.gu.OffsetLimit
 import com.coffee.gu.Page
 import com.coffee.gu.config.CacheConfig
-import org.springframework.cache.annotation.CacheEvict
 import org.springframework.cache.annotation.Cacheable
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime

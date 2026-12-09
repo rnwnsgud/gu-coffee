@@ -79,14 +79,10 @@ class MenuServiceCacheTest {
         // given: 원본 캐시를 모킹하여 Redis 장애 상황(RuntimeException) 시뮬레이션
         val mockCache = org.mockito.kotlin.mock<org.springframework.cache.Cache>()
         whenever(mockCache.name).thenReturn(CacheConfig.MENU_DETAIL_CACHE)
-        whenever(mockCache.get(org.mockito.kotlin.any(), org.mockito.kotlin.any<java.util.concurrent.Callable<Any>>()))
+        whenever(mockCache.get(org.mockito.kotlin.any()))
             .thenThrow(org.springframework.data.redis.RedisConnectionFailureException("Redis connection refused"))
 
-        // FailOpenCache 데코레이터 객체 생성
-        val failOpenCacheClass = Class.forName("com.coffee.gu.config.CacheConfig\$FailOpenCache")
-        val constructor = failOpenCacheClass.getDeclaredConstructor(org.springframework.cache.Cache::class.java)
-        constructor.isAccessible = true
-        val failOpenCache = constructor.newInstance(mockCache) as org.springframework.cache.Cache
+        val failOpenCache = CacheConfig.FailOpenCache(mockCache)
 
         val dbCallable = java.util.concurrent.Callable {
             menuFinder.getById(menuId)

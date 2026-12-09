@@ -7,5 +7,5 @@ import java.util.List;
 
 public interface AdminMenuOptionGroupRepository extends JpaRepository<AdminMenuOptionGroupEntity, Long> {
     List<AdminMenuOptionGroupEntity> findByMenuIdAndEntityStatus(Long menuId, AdminEntityStatus entityStatus);
-    List<AdminMenuOptionGroupEntity> findByMenuId(Long menuId);
+    List<AdminMenuOptionGroupEntity> findByOptionGroupIdAndEntityStatus(Long optionGroupId, AdminEntityStatus entityStatus);
 }

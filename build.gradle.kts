@@ -47,6 +47,7 @@ subprojects {
     }
 
     tasks {
+        withType<JavaCompile> { options.compilerArgs.add("-parameters") }
         withType<Test> { useJUnitPlatform() }
         withType<BootJar> { enabled = false }
         withType<Jar> { enabled = false }

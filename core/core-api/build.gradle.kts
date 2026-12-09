@@ -39,6 +39,7 @@ dependencies {
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
     testImplementation("com.epages:restdocs-api-spec-mockmvc:0.20.1")
     testImplementation(project(":storage:db-core"))
+    testImplementation(project(":admin-api"))
     testImplementation(project(":partner-api"))
     testImplementation(project(":store-device-api"))
     testImplementation(project(":delivery-webhook-api"))
