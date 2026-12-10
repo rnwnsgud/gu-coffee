@@ -2,6 +2,7 @@ package com.coffee.gu.config
 
 import com.coffee.gu.menu.LimitedMenuPolicy
 import com.coffee.gu.menu.MenuDetailResult
+import com.coffee.gu.menu.StoreSoldOutMenus
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.InitializingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -36,6 +37,7 @@ class CacheConfig : CachingConfigurer {
         private val log = LoggerFactory.getLogger(CacheConfig::class.java)
         const val MENU_DETAIL_CACHE = "menuDetail"
         const val LIMITED_MENU_POLICIES_CACHE = "limitedMenuPolicies"
+        const val STORE_SOLD_OUT_MENUS_CACHE = "storeSoldOutMenus"
     }
 
     @Bean
@@ -70,10 +72,16 @@ class CacheConfig : CachingConfigurer {
             .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(limitedMenuPoliciesSerializer))
             .entryTtl(Duration.ofMinutes(10))
 
+        val storeSoldOutMenusSerializer = JacksonJsonRedisSerializer(jsonMapper, StoreSoldOutMenus::class.java)
+        val storeSoldOutMenusConfig = baseConfiguration
+            .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(storeSoldOutMenusSerializer))
+            .entryTtl(Duration.ofMinutes(5))
+
         val delegate = RedisCacheManager.builder(redisConnectionFactory)
             .cacheDefaults(baseConfiguration)
             .withCacheConfiguration(MENU_DETAIL_CACHE, menuDetailConfig)
             .withCacheConfiguration(LIMITED_MENU_POLICIES_CACHE, limitedMenuPoliciesConfig)
+            .withCacheConfiguration(STORE_SOLD_OUT_MENUS_CACHE, storeSoldOutMenusConfig)
             .build()
         delegate.afterPropertiesSet()
 

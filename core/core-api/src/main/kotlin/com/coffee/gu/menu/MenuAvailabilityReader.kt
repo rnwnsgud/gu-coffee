@@ -1,5 +1,7 @@
 package com.coffee.gu.menu
 
+import com.coffee.gu.config.CacheConfig
+import org.springframework.cache.annotation.Cacheable
 import org.springframework.stereotype.Component
 
 @Component
@@ -7,17 +9,13 @@ class MenuAvailabilityReader(
     private val menuRecipeRepository: MenuRecipeRepository,
     private val ingredientRepository: IngredientRepository,
 ) {
-    fun findSoldOutMenuIds(storeId: Long, menuIds: Collection<Long>): Set<Long> {
-        if (menuIds.isEmpty()) return emptySet()
+    @Cacheable(cacheNames = [CacheConfig.STORE_SOLD_OUT_MENUS_CACHE], key = "#storeId", sync = true)
+    fun findSoldOutMenus(storeId: Long): StoreSoldOutMenus {
+        val recipes = menuRecipeRepository.findAll()
+        if (recipes.isEmpty()) return StoreSoldOutMenus.EMPTY
 
-        val recipes = menuRecipeRepository.findAllByMenuIdIn(menuIds)
-        if (recipes.isEmpty()) return emptySet()
-
-        val ingredientIds = recipes.map { it.ingredientId }.toSet()
-        val ingredients = ingredientRepository.findAllByStoreIdAndIngredientIdIn(
-            storeId = storeId,
-            ingredientIds = ingredientIds,
-        ).associateBy { it.ingredientId }
+        val ingredients = ingredientRepository.findAllByStoreId(storeId)
+            .associateBy { it.ingredientId }
 
         val soldOutMenuIds = mutableSetOf<Long>()
         val recipesByMenuId = recipes.groupBy { it.menuId }
@@ -32,6 +30,6 @@ class MenuAvailabilityReader(
             }
         }
 
-        return soldOutMenuIds
+        return StoreSoldOutMenus(soldOutMenuIds)
     }
 }

@@ -30,15 +30,15 @@ class MenuService(
     }
 
     private fun toMenuItemPage(page: Page<Menu>, storeId: Long?): Page<MenuItemResult> {
-        val soldOutMenuIds = if (storeId != null && page.content.isNotEmpty()) {
-            menuAvailabilityReader.findSoldOutMenuIds(storeId, page.content.map { it.id })
+        val soldOutMenus = if (storeId != null && page.content.isNotEmpty()) {
+            menuAvailabilityReader.findSoldOutMenus(storeId)
         } else {
-            emptySet()
+            StoreSoldOutMenus.EMPTY
         }
         val items = page.content.map { menu ->
             MenuItemResult(
                 menu = menu,
-                isSoldOut = menu.id in soldOutMenuIds,
+                isSoldOut = soldOutMenus.isSoldOut(menu),
             )
         }
         return Page(
