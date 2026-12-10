@@ -374,6 +374,7 @@ class RedisCacheLockingBehaviorTest {
         val dbCallCount: AtomicInteger,
     )
 
+    @Suppress("SpringJavaInjectionPointsAutowiringInspection")
     @Configuration(proxyBeanMethods = false)
     @EnableCaching
     class SyncCacheAopTestConfig(
