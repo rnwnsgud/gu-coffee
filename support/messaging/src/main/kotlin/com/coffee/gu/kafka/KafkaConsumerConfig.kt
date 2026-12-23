@@ -1,5 +1,6 @@
 package com.coffee.gu.kafka
 
+import com.coffee.gu.CoreException
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.serialization.StringDeserializer
@@ -16,8 +17,8 @@ import org.springframework.kafka.listener.CommonErrorHandler
 import org.springframework.kafka.listener.ContainerProperties
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer
 import org.springframework.kafka.listener.DefaultErrorHandler
+import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries
 import org.springframework.kafka.support.serializer.JacksonJsonDeserializer
-import org.springframework.util.backoff.FixedBackOff
 
 @Configuration(proxyBeanMethods = false)
 @EnableKafka
@@ -30,8 +31,10 @@ class KafkaConsumerConfig(
     private val autoStartup: Boolean,
 ) {
     companion object {
-        const val RETRY_INTERVAL_MS = 1000L
-        const val MAX_RETRY_ATTEMPTS = 3L
+        const val INITIAL_RETRY_INTERVAL_MS = 500L
+        const val RETRY_MULTIPLIER = 2.0
+        const val MAX_RETRY_INTERVAL_MS = 4000L
+        const val MAX_RETRY_ATTEMPTS = 3
     }
 
     @Bean
@@ -63,25 +66,32 @@ class KafkaConsumerConfig(
     fun kafkaCommonErrorHandler(
         deadLetterPublishingRecoverer: DeadLetterPublishingRecoverer,
     ): CommonErrorHandler {
-        return DefaultErrorHandler(
-            deadLetterPublishingRecoverer,
-            FixedBackOff(RETRY_INTERVAL_MS, MAX_RETRY_ATTEMPTS),
-        )
+        val backOff = ExponentialBackOffWithMaxRetries(MAX_RETRY_ATTEMPTS).apply {
+            initialInterval = INITIAL_RETRY_INTERVAL_MS
+            multiplier = RETRY_MULTIPLIER
+            maxInterval = MAX_RETRY_INTERVAL_MS
+        }
+        return DefaultErrorHandler(deadLetterPublishingRecoverer, backOff).apply {
+            addNotRetryableExceptions(
+                CoreException::class.java,
+                IllegalArgumentException::class.java,
+                IllegalStateException::class.java,
+            )
+        }
     }
 
     @Bean
     @ConditionalOnMissingBean
-    @Suppress("UsePropertyAccessSyntax")
     fun kafkaListenerContainerFactory(
         consumerFactory: ConsumerFactory<String, Any>,
         kafkaCommonErrorHandler: CommonErrorHandler,
     ): ConcurrentKafkaListenerContainerFactory<String, Any> {
-        val factory = ConcurrentKafkaListenerContainerFactory<String, Any>()
-        factory.setConsumerFactory(consumerFactory)
-        factory.setConcurrency(concurrency)
-        factory.setAutoStartup(autoStartup)
-        factory.setCommonErrorHandler(kafkaCommonErrorHandler)
-        factory.containerProperties.ackMode = ContainerProperties.AckMode.RECORD
-        return factory
+        return ConcurrentKafkaListenerContainerFactory<String, Any>().apply {
+            setConsumerFactory(consumerFactory)
+            setConcurrency(concurrency)
+            setAutoStartup(autoStartup)
+            setCommonErrorHandler(kafkaCommonErrorHandler)
+            containerProperties.ackMode = ContainerProperties.AckMode.RECORD
+        }
     }
 }

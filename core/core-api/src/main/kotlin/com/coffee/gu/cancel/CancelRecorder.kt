@@ -14,7 +14,7 @@ class CancelRecorder(
     fun record(
         payment: Payment,
         order: Order,
-        externalCancelKey: String = "PG_API_응답_취소_고유_값_저장",
+        externalCancelKey: String,
         reason: String = "Cancel processed",
     ): Cancel {
         val cancel = cancelManager.cancel(payment, externalCancelKey)

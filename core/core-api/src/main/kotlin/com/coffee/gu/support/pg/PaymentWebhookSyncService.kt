@@ -48,7 +48,7 @@ class PaymentWebhookSyncService(
         payment: Payment,
         command: PaymentWebhookCommand,
     ): PaymentWebhookSyncResult {
-        if (payment.isPaid || payment.isCanceled || payment.isFailed || order.state == OrderState.CANCELED) {
+        if (payment.isPaid || payment.isCanceled || payment.isFailed || payment.isCancelPending || payment.isManualReview || order.state == OrderState.CANCELED) {
             return PaymentWebhookSyncResult(
                 orderKey = order.key,
                 paymentState = payment.state,
@@ -83,7 +83,7 @@ class PaymentWebhookSyncService(
         payment: Payment,
         command: PaymentWebhookCommand,
     ): PaymentWebhookSyncResult {
-        if (payment.isCanceled || order.state == OrderState.CANCELED || !payment.isPaid) {
+        if (payment.isCanceled || order.state == OrderState.CANCELED || !(payment.isPaid || payment.isCancelPending)) {
             return PaymentWebhookSyncResult(
                 orderKey = order.key,
                 paymentState = payment.state,

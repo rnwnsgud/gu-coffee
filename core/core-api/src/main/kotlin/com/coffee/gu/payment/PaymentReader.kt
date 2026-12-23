@@ -1,6 +1,7 @@
 package com.coffee.gu.payment
 
 import org.springframework.stereotype.Component
+import java.time.LocalDateTime
 
 @Component
 class PaymentReader(
@@ -20,5 +21,9 @@ class PaymentReader(
 
     fun claimPendingPayments(limit: Int): List<Payment> {
         return paymentRepository.claimPendingPayments(limit)
+    }
+
+    fun findByUpdatedAtBetween(from: LocalDateTime, to: LocalDateTime): List<Payment> {
+        return paymentRepository.findByUpdatedAtBetween(from, to)
     }
 }

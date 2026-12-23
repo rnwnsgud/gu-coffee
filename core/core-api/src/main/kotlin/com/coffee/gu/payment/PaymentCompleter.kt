@@ -32,6 +32,8 @@ class PaymentCompleter(
 
         if (payment.isPaid) return PaymentApprovalResult.alreadyApproved(order.key, extKey, paidAt)
         if (payment.isFailed) return PaymentApprovalResult.failed(order.key, extKey, paidAt)
+        if (payment.isCancelPending) return PaymentApprovalResult.cancelPending(order.key, extKey, paidAt)
+        if (payment.isCanceled || payment.isManualReview) return PaymentApprovalResult.fromExisting(payment)
         if (!confirmedPayment.isConfirmed) {
             payment.fail()
             paymentManager.save(payment)
@@ -43,7 +45,7 @@ class PaymentCompleter(
         issuedCouponManager.use(payment.principal, payment.issuedCouponId)
         transactionHistoryManager.record(TransactionType.PAYMENT, order, payment, "Payment processed", payment.paidAt)
         outboxEventPublisher.publishOutboxEvent(PaymentApprovedEvent(order.key, payment.hasAppliedCoupon()))
-        return PaymentApprovalResult.approved(order.key, extKey, paidAt)
+        return PaymentApprovalResult.approved(order.key, confirmedPayment.paymentKey, payment.paidAt ?: paidAt)
     }
 
     @Transactional
@@ -54,18 +56,19 @@ class PaymentCompleter(
         reason: String,
     ): PaymentApprovalResult {
         val payment = paymentReader.getByIdWithLock(paymentId)
-        payment.fail(externalPaymentKey)
+        payment.markCancelPending(externalPaymentKey)
         paymentManager.save(payment)
+        val now = LocalDateTime.now()
         transactionHistoryManager.record(
             TransactionType.PAYMENT_FAIL,
             order,
             payment,
             reason,
-            LocalDateTime.now()
+            now
         )
         val event = CancelEvent(order.key)
         outboxEventPublisher.publishOutboxEvent(event)
-        return PaymentApprovalResult.failed(order.key, externalPaymentKey, LocalDateTime.now())
+        return PaymentApprovalResult.cancelPending(order.key, externalPaymentKey, now)
     }
 
     @Transactional

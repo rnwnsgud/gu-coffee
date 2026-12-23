@@ -63,5 +63,31 @@ class PaymentApprovalResult(
             idempotent = false,
             approvedAt = approvedAt,
         )
+
+        fun cancelPending(
+            orderKey: String,
+            paymentKey: String,
+            occurredAt: LocalDateTime,
+        ): PaymentApprovalResult = PaymentApprovalResult(
+            orderKey = orderKey,
+            paymentKey = paymentKey,
+            paymentState = PaymentState.CANCEL_PENDING,
+            orderState = OrderState.CREATED,
+            idempotent = false,
+            approvedAt = occurredAt,
+        )
+
+        fun pending(
+            orderKey: String,
+            paymentKey: String,
+            occurredAt: LocalDateTime,
+        ): PaymentApprovalResult = PaymentApprovalResult(
+            orderKey = orderKey,
+            paymentKey = paymentKey,
+            paymentState = PaymentState.PENDING_PG,
+            orderState = OrderState.CREATED,
+            idempotent = false,
+            approvedAt = occurredAt,
+        )
     }
 }

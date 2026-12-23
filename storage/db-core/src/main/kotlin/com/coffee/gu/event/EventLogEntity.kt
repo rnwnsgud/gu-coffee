@@ -16,7 +16,8 @@ import java.time.LocalDateTime
 @Table(
     name = "event_log",
     indexes = [
-        Index(name = "idx_event_recovery", columnList = "is_published, event_log_target, status, created_at")
+        Index(name = "idx_event_recovery", columnList = "is_published, event_log_target, status, created_at"),
+        Index(name = "idx_event_claim", columnList = "event_log_target, status, next_retry_at, locked_until, created_at"),
     ]
 )
 @Entity
@@ -33,6 +34,9 @@ class EventLogEntity(
     var status: EventLogStatus = EventLogStatus.PENDING,
     var retryCount: Int = 0,
     var publishedAt: LocalDateTime? = null,
+    var lockedUntil: LocalDateTime? = null,
+    var nextRetryAt: LocalDateTime? = null,
+    var lastError: String? = null,
     isNewEntity: Boolean = true,
 ) : BaseCustomIdEntity<String>(isNewEntity) {
 
@@ -49,27 +53,9 @@ class EventLogEntity(
             retryCount = retryCount,
             createdAt = createdAt,
             publishedAt = publishedAt,
+            lockedUntil = lockedUntil,
+            nextRetryAt = nextRetryAt,
+            lastError = lastError,
         )
-    }
-
-    companion object {
-        fun create(
-            eventId: String,
-            eventType: EventType,
-            payload: String,
-            eventLogTarget: EventLogTarget = EventLogTarget.INTERNAL,
-        ): EventLogEntity {
-            return EventLogEntity(
-                eventId = eventId,
-                eventType = eventType,
-                eventLogTarget = eventLogTarget,
-                payload = payload,
-                isPublished = false,
-                status = EventLogStatus.PENDING,
-                retryCount = 0,
-                publishedAt = null,
-                isNewEntity = true,
-            )
-        }
     }
 }

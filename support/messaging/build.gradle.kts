@@ -12,6 +12,7 @@ tasks.jar {
 dependencies {
     api("org.springframework.kafka:spring-kafka")
     api(project(":support:event"))
+    implementation(project(":support:error"))
     implementation("org.springframework.boot:spring-boot-starter")
     testImplementation("org.springframework.kafka:spring-kafka-test")
 }

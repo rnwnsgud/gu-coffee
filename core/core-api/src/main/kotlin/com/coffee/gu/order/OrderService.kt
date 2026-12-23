@@ -2,6 +2,7 @@ package com.coffee.gu.order
 
 import com.coffee.gu.Principal
 import com.coffee.gu.enums.OrderState
+import com.coffee.gu.idempotency.ApiIdempotencyHandler
 import com.coffee.gu.menu.LimitedMenuStockManager
 import com.coffee.gu.menu.MenuFinder
 import org.springframework.stereotype.Service
@@ -13,8 +14,35 @@ class OrderService(
     private val menuFinder: MenuFinder,
     private val limitedMenuStockManager: LimitedMenuStockManager,
     private val recipeStockValidator: RecipeStockValidator,
+    private val apiIdempotencyHandler: ApiIdempotencyHandler,
 ) : ExternalOrderCreator {
+
+    companion object {
+        private const val ENDPOINT_CREATE_ORDER = "POST:/v1/orders"
+    }
+
     override fun create(newOrder: NewOrder): String {
+        return createInternal(newOrder)
+    }
+
+    fun create(newOrder: NewOrder, idempotencyKey: String?): String {
+        val fingerprint = mapOf(
+            "storeId" to newOrder.storeId,
+            "channel" to newOrder.channel.name,
+            "items" to newOrder.toMenuQuantityMap().toSortedMap(),
+        )
+        return apiIdempotencyHandler.execute(
+            principalKey = newOrder.principal.key,
+            endpoint = ENDPOINT_CREATE_ORDER,
+            idempotencyKey = idempotencyKey,
+            requestPayload = fingerprint,
+            responseType = String::class.java,
+        ) {
+            createInternal(newOrder)
+        }
+    }
+
+    private fun createInternal(newOrder: NewOrder): String {
         recipeStockValidator.validateAvailability(newOrder.storeId, newOrder.menuIds)
         val menus = menuFinder.findAllByIdIn(newOrder.menuIds.toList())
         val orderMenus = OrderMenus.from(menus, newOrder.menuIds)

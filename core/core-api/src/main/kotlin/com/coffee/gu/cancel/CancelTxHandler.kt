@@ -5,11 +5,13 @@ import com.coffee.gu.EventLogRepository
 import com.coffee.gu.order.Order
 import com.coffee.gu.payment.Payment
 import com.coffee.gu.payment.PaymentManager
+import com.coffee.gu.payment.PaymentReader
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 @Component
 class CancelTxHandler(
+    private val paymentReader: PaymentReader,
     private val paymentManager: PaymentManager,
     private val cancelRollbacker: CancelRollbacker,
     private val cancelRecorder: CancelRecorder,
@@ -20,13 +22,18 @@ class CancelTxHandler(
         order: Order,
         payment: Payment,
         event: CancelEvent,
-        externalCancelKey: String = "PG_API_응답_취소_고유_값_저장",
+        externalCancelKey: String,
         reason: String = "Cancel processed",
     ) {
-        payment.cancel()
-        paymentManager.save(payment)
-        cancelRollbacker.rollback(order, payment)
-        cancelRecorder.record(payment, order, externalCancelKey, reason)
+        val lockedPayment = paymentReader.getByIdWithLock(payment.id)
+        if (lockedPayment.isCanceled) {
+            eventLogRepository.publish(event)
+            return
+        }
+        lockedPayment.cancel()
+        paymentManager.save(lockedPayment)
+        cancelRollbacker.rollback(order, lockedPayment)
+        cancelRecorder.record(lockedPayment, order, externalCancelKey, reason)
         eventLogRepository.publish(event)
     }
 }

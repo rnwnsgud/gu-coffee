@@ -283,6 +283,8 @@ class LimitedMenuPurchaseEventIntegrationTest {
             .willReturn(PGPayment("PG-KEY-A", orderKeyA, menuPrice, PaymentGatewayStatus.IN_PROGRESS))
         given(paymentGateway.confirm(any()))
             .willReturn(PGConfirmResult.success(orderKeyA, "PG-KEY-A", PaymentMethod.CARD, "APPR-A", LocalDateTime.now()))
+        given(paymentGateway.cancel(any()))
+            .willReturn(com.coffee.gu.PGCancelResult(transactionKey = "CANCEL-TX-A", canceledAmount = menuPrice))
 
         paymentService.approve(orderA)
         assertThat(limitedMenuFinder.getByMenuId(limitedMenuId).soldQuantity).isEqualTo(1)

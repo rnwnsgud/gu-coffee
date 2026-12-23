@@ -74,6 +74,7 @@ class PaymentWebhookSyncServiceTest {
             transactionHistoryManager = transactionHistoryManager,
         )
         cancelTxHandler = CancelTxHandler(
+            paymentReader = paymentReader,
             paymentManager = paymentManager,
             cancelRollbacker = cancelRollbacker,
             cancelRecorder = cancelRecorder,
@@ -139,6 +140,7 @@ class PaymentWebhookSyncServiceTest {
         val order = createSampleOrder(OrderState.PAID)
         val paidPayment = createSamplePayment(PaymentState.SUCCESS, issuedCouponId = 55L)
         given(paymentReader.getByOrderKeyWithLock(order.key)).willReturn(paidPayment)
+        given(paymentReader.getByIdWithLock(paidPayment.id)).willReturn(paidPayment)
         given(orderReader.getByOrderKey(order.key)).willReturn(order)
         given(orderManager.cancel(order)).willAnswer { order.canceled() }
 

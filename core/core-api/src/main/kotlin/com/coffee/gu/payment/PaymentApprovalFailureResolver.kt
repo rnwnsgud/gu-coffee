@@ -62,10 +62,16 @@ class PaymentApprovalFailureResolver(
             return handleInquiryFailure(order, payment, pgPayment, menuQuantities)
         }
 
-        return if (currentPg.status == PaymentGatewayStatus.DONE) {
-            handleApprovedRecovery(order, payment, currentPg, menuQuantities)
-        } else {
-            handleUnapprovedFailure(order, payment, menuQuantities)
+        return when (currentPg.status) {
+            PaymentGatewayStatus.DONE -> handleApprovedRecovery(order, payment, currentPg, menuQuantities)
+            PaymentGatewayStatus.IN_PROGRESS, PaymentGatewayStatus.WAITING_FOR_DEPOSIT ->
+                PaymentApprovalResult.pending(order.key, currentPg.paymentKey, LocalDateTime.now())
+            PaymentGatewayStatus.READY,
+            PaymentGatewayStatus.ABORTED,
+            PaymentGatewayStatus.EXPIRED,
+            PaymentGatewayStatus.CANCELED,
+            PaymentGatewayStatus.PARTIAL_CANCELED,
+            -> handleUnapprovedFailure(order, payment, menuQuantities)
         }
     }
 
@@ -130,9 +136,9 @@ class PaymentApprovalFailureResolver(
         val recoveredResult = PGConfirmResult.success(
             currentPg.orderKey,
             currentPg.paymentKey,
-            payment.method,
-            payment.approveCode,
-            payment.paidAt
+            currentPg.method ?: payment.method,
+            currentPg.approveCode ?: payment.approveCode,
+            currentPg.approvedAt ?: payment.paidAt
         )
         return try {
             paymentCompleter.complete(order, payment.id, recoveredResult)
