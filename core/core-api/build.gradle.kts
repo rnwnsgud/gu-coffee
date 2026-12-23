@@ -39,6 +39,7 @@ dependencies {
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")
     testImplementation("com.epages:restdocs-api-spec-mockmvc:0.20.1")
     testImplementation(project(":storage:db-core"))
+    testImplementation(project(":admin-api"))
     testImplementation(project(":partner-api"))
     testImplementation(project(":store-device-api"))
     testImplementation(project(":delivery-webhook-api"))
@@ -148,6 +149,10 @@ val copyDocs = tasks.register("copyDocs") {
     description: 매장 고정 기기(키오스크·POS) API
   - name: External Webhook
     description: 외부 배달 플랫폼 주문 웹훅 API
+  - name: Payment Webhook
+    description: PG 결제 상태 변경 웹훅 API
+  - name: Admin Operations
+    description: Outbox 재처리 및 결제 대사 운영 어드민 API
   - name: AI Agent
     description: AI 상담 및 주문 처리 API"""
                 content = content.replace("tags: []", tagsBlock)

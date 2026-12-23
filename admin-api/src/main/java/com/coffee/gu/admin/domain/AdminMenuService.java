@@ -1,6 +1,8 @@
 package com.coffee.gu.admin.domain;
 
 import com.coffee.gu.*;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,16 +14,26 @@ import java.util.List;
 @Transactional
 public class AdminMenuService {
 
+    private static final String MENU_DETAIL_CACHE = "menuDetail";
+
     private final AdminMenuRepository adminMenuRepository;
     private final AdminOptionGroupRepository adminOptionGroupRepository;
     private final AdminOptionRepository adminOptionRepository;
     private final AdminMenuOptionGroupRepository adminMenuOptionGroupRepository;
+    private final CacheManager cacheManager;
 
-    public AdminMenuService(AdminMenuRepository adminMenuRepository, AdminOptionGroupRepository adminOptionGroupRepository, AdminOptionRepository adminOptionRepository, AdminMenuOptionGroupRepository adminMenuOptionGroupRepository) {
+    public AdminMenuService(
+            AdminMenuRepository adminMenuRepository,
+            AdminOptionGroupRepository adminOptionGroupRepository,
+            AdminOptionRepository adminOptionRepository,
+            AdminMenuOptionGroupRepository adminMenuOptionGroupRepository,
+            CacheManager cacheManager
+    ) {
         this.adminMenuRepository = adminMenuRepository;
         this.adminOptionGroupRepository = adminOptionGroupRepository;
         this.adminOptionRepository = adminOptionRepository;
         this.adminMenuOptionGroupRepository = adminMenuOptionGroupRepository;
+        this.cacheManager = cacheManager;
     }
 
     public Long create(CreateAdminMenu command) {
@@ -50,15 +62,29 @@ public class AdminMenuService {
     }
 
     public Long createOption(Long optionGroupId, String name, long extraPrice) {
-        return adminOptionRepository.save(new AdminOptionEntity(optionGroupId, name, BigDecimal.valueOf(extraPrice))).getId();
+        Long optionId = adminOptionRepository.save(
+                new AdminOptionEntity(optionGroupId, name, BigDecimal.valueOf(extraPrice))
+        ).getId();
+
+        Cache menuDetailCache = cacheManager.getCache(MENU_DETAIL_CACHE);
+        if (menuDetailCache != null) {
+            adminMenuOptionGroupRepository
+                    .findByOptionGroupIdAndEntityStatus(optionGroupId, AdminEntityStatus.ACTIVE)
+                    .stream()
+                    .map(AdminMenuOptionGroupEntity::getMenuId)
+                    .distinct()
+                    .forEach(menuDetailCache::evict);
+        }
+
+        return optionId;
     }
 
-    @CacheEvict(cacheNames = "menuDetail", key = "#menuId")
+    @CacheEvict(cacheNames = MENU_DETAIL_CACHE, key = "#menuId")
     public Long createMenuOptionGroup(Long menuId, Long optionGroupId) {
         return adminMenuOptionGroupRepository.save(new AdminMenuOptionGroupEntity(menuId, optionGroupId)).getId();
     }
 
-    @CacheEvict(cacheNames = "menuDetail", key = "#menuId")
+    @CacheEvict(cacheNames = MENU_DETAIL_CACHE, key = "#menuId")
     public void updateMenuOptionGroups(Long menuId, List<Long> optionGroupIds) {
         List<AdminMenuOptionGroupEntity> existingMappings =
                 adminMenuOptionGroupRepository.findByMenuIdAndEntityStatus(menuId, AdminEntityStatus.ACTIVE);

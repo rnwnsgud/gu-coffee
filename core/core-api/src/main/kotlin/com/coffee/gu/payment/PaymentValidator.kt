@@ -20,11 +20,17 @@ class PaymentValidator {
     }
 
     private fun validatePrepareState(payment: Payment) {
-        val state = payment.state
-        if (state == PaymentState.READY || state == PaymentState.FAILED) return
-        if (state == PaymentState.PENDING_PG) throw CoreException(ErrorType.PAYMENT_INVALID_STATE, "이미 결제 승인 처리 중입니다.")
-        if (state == PaymentState.SUCCESS) throw CoreException(ErrorType.ORDER_ALREADY_PAID)
-        throw CoreException(ErrorType.PAYMENT_INVALID_STATE, "결제 승인 준비를 할 수 없는 상태입니다.")
+        when (payment.state) {
+            PaymentState.READY, PaymentState.FAILED -> return
+            PaymentState.PENDING_PG -> throw CoreException(ErrorType.PAYMENT_INVALID_STATE, "이미 결제 승인 처리 중입니다.")
+            PaymentState.CANCEL_PENDING -> throw CoreException(ErrorType.PAYMENT_INVALID_STATE, "결제 취소 보상이 진행 중인 주문입니다.")
+            PaymentState.UNKNOWN, PaymentState.MANUAL_REVIEW -> throw CoreException(
+                ErrorType.PAYMENT_INVALID_STATE,
+                "결제 상태 확인이 필요하여 재결제를 진행할 수 없습니다.",
+            )
+            PaymentState.SUCCESS -> throw CoreException(ErrorType.ORDER_ALREADY_PAID)
+            PaymentState.CANCELED -> throw CoreException(ErrorType.PAYMENT_INVALID_STATE, "결제 승인 준비를 할 수 없는 상태입니다.")
+        }
     }
 
     private fun validateAmount(payment: Payment, amount: BigDecimal) {

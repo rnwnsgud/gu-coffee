@@ -47,31 +47,38 @@ class LuaScriptResourceTest {
     fun reserveStockLuaKeyContract() {
         val content = ClassPathResource("scripts/reserve_stock.lua").inputStream.bufferedReader().use { it.readText() }
 
-        // KEYS[1] = STRING (EXISTS, INCRBY, GET, DECRBY)
-        assertThat(content).contains("redis.call('EXISTS', KEYS[1])")
-        assertThat(content).contains("redis.call('INCRBY', KEYS[1]")
-        assertThat(content).contains("redis.call('GET', KEYS[1])")
-        assertThat(content).contains("redis.call('DECRBY', KEYS[1]")
+        // KEYS[1..5] 바인딩 검증
+        assertThat(content).containsPattern("""local\s+stockKey\s*=\s*KEYS\[1]""")
+        assertThat(content).containsPattern("""local\s+expiryZSetKey\s*=\s*KEYS\[2]""")
+        assertThat(content).containsPattern("""local\s+reservedQtyKey\s*=\s*KEYS\[3]""")
+        assertThat(content).containsPattern("""local\s+reservedUserKey\s*=\s*KEYS\[4]""")
+        assertThat(content).containsPattern("""local\s+dailyUsersSetKey\s*=\s*KEYS\[5]""")
 
-        // KEYS[2] = ZSET (ZRANGE ... BYSCORE, ZREMRANGEBYSCORE, ZADD)
-        assertThat(content).contains("redis.call('ZRANGE', KEYS[2], '-inf', ARGV[4], 'BYSCORE')")
-        assertThat(content).contains("redis.call('ZREMRANGEBYSCORE', KEYS[2]")
-        assertThat(content).contains("redis.call('ZADD', KEYS[2]")
+        // KEYS[1] (stockKey) = STRING (EXISTS, INCRBY, GET, DECRBY)
+        assertThat(content).contains("redis.call('EXISTS', stockKey)")
+        assertThat(content).contains("redis.call('INCRBY', stockKey")
+        assertThat(content).contains("redis.call('GET', stockKey)")
+        assertThat(content).contains("redis.call('DECRBY', stockKey")
 
-        // KEYS[3] = HASH (HGET, HDEL, HEXISTS, HSET)
-        assertThat(content).contains("redis.call('HGET', KEYS[3]")
-        assertThat(content).contains("redis.call('HDEL', KEYS[3]")
-        assertThat(content).contains("redis.call('HEXISTS', KEYS[3]")
-        assertThat(content).contains("redis.call('HSET', KEYS[3]")
+        // KEYS[2] (expiryZSetKey) = ZSET (ZRANGE ... BYSCORE, ZREMRANGEBYSCORE, ZADD)
+        assertThat(content).contains("redis.call('ZRANGE', expiryZSetKey, '-inf', nowEpochMillis, 'BYSCORE')")
+        assertThat(content).contains("redis.call('ZREMRANGEBYSCORE', expiryZSetKey")
+        assertThat(content).contains("redis.call('ZADD', expiryZSetKey")
 
-        // KEYS[4] = HASH (HGET, HDEL, HSET)
-        assertThat(content).contains("redis.call('HGET', KEYS[4]")
-        assertThat(content).contains("redis.call('HDEL', KEYS[4]")
-        assertThat(content).contains("redis.call('HSET', KEYS[4]")
+        // KEYS[3] (reservedQtyKey) = HASH (HGET, HDEL, HEXISTS, HSET)
+        assertThat(content).contains("redis.call('HGET', reservedQtyKey")
+        assertThat(content).contains("redis.call('HDEL', reservedQtyKey")
+        assertThat(content).contains("redis.call('HEXISTS', reservedQtyKey")
+        assertThat(content).contains("redis.call('HSET', reservedQtyKey")
 
-        // KEYS[5] = SET (SREM, SISMEMBER, SADD)
-        assertThat(content).contains("redis.call('SREM', KEYS[5]")
-        assertThat(content).contains("redis.call('SISMEMBER', KEYS[5]")
-        assertThat(content).contains("redis.call('SADD', KEYS[5]")
+        // KEYS[4] (reservedUserKey) = HASH (HGET, HDEL, HSET)
+        assertThat(content).contains("redis.call('HGET', reservedUserKey")
+        assertThat(content).contains("redis.call('HDEL', reservedUserKey")
+        assertThat(content).contains("redis.call('HSET', reservedUserKey")
+
+        // KEYS[5] (dailyUsersSetKey) = SET (SREM, SISMEMBER, SADD)
+        assertThat(content).contains("redis.call('SREM', dailyUsersSetKey")
+        assertThat(content).contains("redis.call('SISMEMBER', dailyUsersSetKey")
+        assertThat(content).contains("redis.call('SADD', dailyUsersSetKey")
     }
 }

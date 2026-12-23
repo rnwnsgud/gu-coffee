@@ -40,9 +40,9 @@ class PaymentRepositoryImpl(
     @Transactional(propagation = Propagation.MANDATORY)
     override fun claimPendingPayments(limit: Int): List<Payment> {
         val createdBefore = LocalDateTime.now().minusMinutes(5)
-        val entities = queryFactory.selectFrom(paymentEntity)
+        val pendingPayments = queryFactory.selectFrom(paymentEntity)
             .where(
-                paymentEntity.state.eq(PaymentState.PENDING_PG),
+                paymentEntity.state.`in`(PaymentState.PENDING_PG, PaymentState.CANCEL_PENDING),
                 paymentEntity.updatedAt.before(createdBefore),
                 paymentEntity.retryCount.lt(5),
             )
@@ -51,14 +51,26 @@ class PaymentRepositoryImpl(
             .limit(limit.toLong())
             .fetch()
 
-        if (entities.isEmpty()) return emptyList()
+        if (pendingPayments.isEmpty()) return emptyList()
 
-        val ids = entities.map { it.id }
+        val ids = pendingPayments.map { it.id }
         queryFactory.update(paymentEntity)
             .set(paymentEntity.updatedAt, LocalDateTime.now())
             .where(paymentEntity.id.`in`(ids))
             .execute()
 
-        return entities.map { it.toModel() }
+        return pendingPayments.map { it.toModel() }
+    }
+
+    override fun findByUpdatedAtBetween(from: LocalDateTime, to: LocalDateTime): List<Payment> {
+        return queryFactory.selectFrom(paymentEntity)
+            .where(
+                paymentEntity.updatedAt.goe(from),
+                paymentEntity.updatedAt.loe(to),
+                paymentEntity.state.ne(PaymentState.READY),
+            )
+            .orderBy(paymentEntity.updatedAt.asc())
+            .fetch()
+            .map { it.toModel() }
     }
 }

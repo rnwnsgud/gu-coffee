@@ -24,6 +24,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.mockito.BDDMockito.given
 import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
@@ -92,7 +93,7 @@ class PaymentStampEventIsolationTest {
 
         // [핵심 시뮬레이션]: 스탬프 적립 도중 DB Deadlock 또는 런타임 장애 고의 발생
         doThrow(RuntimeException("스탬프 DB 장애 발생 시뮬레이션"))
-            .whenever(stampRewardManager).reward(any(), any(), any(), any(), any(), any())
+            .whenever(stampRewardManager).rewardForPaymentApproved(any(), anyOrNull(), any())
 
         // when: 결제 승인 실행
         val result = paymentService.approve(order)

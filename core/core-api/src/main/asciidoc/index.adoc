@@ -200,6 +200,16 @@ include::{snippets}/order-detail/path-parameters.adoc[]
 include::{snippets}/order-detail/http-response.adoc[]
 include::{snippets}/order-detail/response-fields.adoc[]
 
+=== 주문 및 결제 취소
+==== Request
+include::{snippets}/order-cancel/http-request.adoc[]
+include::{snippets}/order-cancel/request-headers.adoc[]
+include::{snippets}/order-cancel/request-fields.adoc[]
+
+==== Response
+include::{snippets}/order-cancel/http-response.adoc[]
+include::{snippets}/order-cancel/response-fields.adoc[]
+
 == Payment API
 
 === 결제 생성
@@ -310,6 +320,55 @@ include::{snippets}/webhook-payment-toss/request-fields.adoc[]
 ==== Response
 include::{snippets}/webhook-payment-toss/http-response.adoc[]
 include::{snippets}/webhook-payment-toss/response-fields.adoc[]
+
+== Admin Operations API
+
+=== 어드민 Outbox 이벤트 상태별 조회
+==== Request
+include::{snippets}/admin-outbox-list/http-request.adoc[]
+include::{snippets}/admin-outbox-list/query-parameters.adoc[]
+
+==== Response
+include::{snippets}/admin-outbox-list/http-response.adoc[]
+include::{snippets}/admin-outbox-list/response-fields.adoc[]
+
+=== 어드민 Outbox 실패 이벤트 수동 재처리
+==== Request
+include::{snippets}/admin-outbox-replay/http-request.adoc[]
+include::{snippets}/admin-outbox-replay/path-parameters.adoc[]
+
+==== Response
+include::{snippets}/admin-outbox-replay/http-response.adoc[]
+include::{snippets}/admin-outbox-replay/response-fields.adoc[]
+
+=== 어드민 기간 기반 결제 대사 실행
+==== Request
+include::{snippets}/admin-reconciliation-run/http-request.adoc[]
+include::{snippets}/admin-reconciliation-run/request-fields.adoc[]
+
+==== Response
+include::{snippets}/admin-reconciliation-run/http-response.adoc[]
+include::{snippets}/admin-reconciliation-run/response-fields.adoc[]
+
+=== 어드민 결제 대사 불일치 목록 조회
+==== Request
+include::{snippets}/admin-reconciliation-list/http-request.adoc[]
+include::{snippets}/admin-reconciliation-list/query-parameters.adoc[]
+
+==== Response
+include::{snippets}/admin-reconciliation-list/http-response.adoc[]
+include::{snippets}/admin-reconciliation-list/response-fields.adoc[]
+
+=== 어드민 결제 대사 수동 해소 처리
+==== Request
+include::{snippets}/admin-reconciliation-resolve/http-request.adoc[]
+include::{snippets}/admin-reconciliation-resolve/path-parameters.adoc[]
+include::{snippets}/admin-reconciliation-resolve/request-fields.adoc[]
+
+==== Response
+include::{snippets}/admin-reconciliation-resolve/http-response.adoc[]
+include::{snippets}/admin-reconciliation-resolve/response-fields.adoc[]
+
 
 
 

@@ -40,6 +40,17 @@ class EventLogRepositoryArchitectureTest {
             if (transactional.propagation != Propagation.MANDATORY) {
                 fail<Unit>("아키텍처 규칙 위반! 구현 클래스 [${clazz.name}]의 publish(Event) 메서드 트랜잭션 전파 속성이 MANDATORY가 아닙니다. (현재: ${transactional.propagation})")
             }
+
+            val isPublishedMethod = clazz.getMethod("isPublished", String::class.java)
+            val isPublishedTx = isPublishedMethod.getAnnotation(Transactional::class.java)
+
+            if (isPublishedTx == null) {
+                fail<Unit>("아키텍처 규칙 위반! 구현 클래스 [${clazz.name}]의 isPublished(String) 메서드에 @Transactional 어노테이션이 누락되었습니다.")
+            }
+
+            if (isPublishedTx.propagation != Propagation.MANDATORY) {
+                fail<Unit>("아키텍처 규칙 위반! 구현 클래스 [${clazz.name}]의 isPublished(String) 메서드 트랜잭션 전파 속성이 MANDATORY가 아닙니다. (현재: ${isPublishedTx.propagation})")
+            }
         }
     }
 }

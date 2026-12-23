@@ -3,7 +3,6 @@ package com.coffee.gu.menu
 import com.coffee.gu.OffsetLimit
 import com.coffee.gu.Page
 import com.coffee.gu.config.CacheConfig
-import org.springframework.cache.annotation.CacheEvict
 import org.springframework.cache.annotation.Cacheable
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
@@ -31,15 +30,15 @@ class MenuService(
     }
 
     private fun toMenuItemPage(page: Page<Menu>, storeId: Long?): Page<MenuItemResult> {
-        val soldOutMenuIds = if (storeId != null && page.content.isNotEmpty()) {
-            menuAvailabilityReader.findSoldOutMenuIds(storeId, page.content.map { it.id })
+        val soldOutMenus = if (storeId != null && page.content.isNotEmpty()) {
+            menuAvailabilityReader.findSoldOutMenus(storeId)
         } else {
-            emptySet()
+            StoreSoldOutMenus.EMPTY
         }
         val items = page.content.map { menu ->
             MenuItemResult(
                 menu = menu,
-                isSoldOut = menu.id in soldOutMenuIds,
+                isSoldOut = soldOutMenus.isSoldOut(menu),
             )
         }
         return Page(
