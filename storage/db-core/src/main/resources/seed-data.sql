@@ -17,7 +17,8 @@ INSERT IGNORE INTO menu (id, name, type, cost_price, sales_price, image_url, des
 (3, '바닐라빈 라떼 (Vanilla Bean Latte)', 'DRINK', 1800.00, 5800.00, 'https://images.unsplash.com/photo-1534778101976-62847782c213', '천연 바닐라빈 시럽이 더해진 달콤하고 풍부한 풍미의 라떼', 355.0, 150.0, 240.0, 110.0, 30.0, 28.0, 8.0, 5.0, 9.0, '우유', NULL, 'ACTIVE', NOW(6), NOW(6)),
 (4, '시그니처 콜드브루 (Cold Brew)', 'DRINK', 1600.00, 5500.00, 'https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5', '14시간 동안 저온 침출하여 깔끔하고 초콜릿 풍미가 돋보이는 콜드브루', 473.0, 180.0, 15.0, 10.0, 2.0, 0.0, 0.0, 0.0, 1.0, NULL, NULL, 'ACTIVE', NOW(6), NOW(6)),
 (5, '자몽 허니 블랙티 (Grapefruit Honey Black Tea)', 'DRINK', 1400.00, 5300.00, 'https://images.unsplash.com/photo-1556679343-c7306c1976bc', '새콤달콤한 자몽과 은은한 홍차가 어우러진 산뜻한 티 음료', 473.0, 70.0, 125.0, 15.0, 30.0, 28.0, 0.0, 0.0, 0.0, NULL, NULL, 'ACTIVE', NOW(6), NOW(6)),
-(6, '모닝세트 (카페라떼 + 베이글)', 'DESSERT', 2500.00, 7500.00, 'https://images.unsplash.com/photo-1509440159596-0249088772ff', '카페라떼 1잔과 플레인 베이글 1개로 구성된 든든한 모닝 세트', 355.0, 150.0, 450.0, 420.0, 68.0, 18.0, 11.0, 6.0, 19.0, '우유,밀', NULL, 'ACTIVE', NOW(6), NOW(6));
+(6, '모닝세트 (카페라떼 + 베이글)', 'DESSERT', 2500.00, 7500.00, 'https://images.unsplash.com/photo-1509440159596-0249088772ff', '카페라떼 1잔과 플레인 베이글 1개로 구성된 든든한 모닝 세트', 355.0, 150.0, 450.0, 420.0, 68.0, 18.0, 11.0, 6.0, 19.0, '우유,밀', NULL, 'ACTIVE', NOW(6), NOW(6)),
+(7, '한정판 콜라보 텀블러 (Limited Tumbler)', 'MD', 20000.00, 45000.00, 'https://images.unsplash.com/photo-1514228742587-6b1558fcca3d', '선착순 한정 수량으로 제공되는 시그니처 콜라보 텀블러', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'ACTIVE', NOW(6), NOW(6));
 
 -- 3. 메뉴-카테고리 매핑 (Menu Category Mapping)
 INSERT IGNORE INTO menu_category (id, menu_id, category_id, entity_status, created_at, updated_at) VALUES
@@ -173,3 +174,20 @@ INSERT IGNORE INTO store_device (id, device_code, store_id, device_type, api_key
 (2, 'KIOSK-PANGYO-01', 2, 'KIOSK', 'c53e47206bf495788c2709d741102a45b9eefff5823638c61532a475e7f8c9cf', TRUE, 'ACTIVE', NOW(6), NOW(6)),
 (3, 'POS-GANGNAM-01', 1, 'POS', '611f74efb6adc16f32bc01d70fa874e1709b48857629b0ac890d458ef1e4f67d', TRUE, 'ACTIVE', NOW(6), NOW(6)),
 (4, 'POS-PANGYO-01', 2, 'POS', 'ff31aad244ce5a004a03a2578c2652c327e5e3633035416f537b65b1b00dedb0', TRUE, 'ACTIVE', NOW(6), NOW(6));
+
+
+-- 19. 선착순 한정 메뉴 (Limited Menu) 및 실물 단위 재고 풀 (Limited Menu Stock Unit)
+INSERT IGNORE INTO limited_menu (id, menu_id, total_quantity, max_purchase_per_user, entity_status, created_at, updated_at) VALUES
+(1, 7, 10, 1, 'ACTIVE', NOW(6), NOW(6));
+
+INSERT IGNORE INTO limited_menu_stock_unit (menu_id, unit_seq) VALUES
+(7, 1),
+(7, 2),
+(7, 3),
+(7, 4),
+(7, 5),
+(7, 6),
+(7, 7),
+(7, 8),
+(7, 9),
+(7, 10);

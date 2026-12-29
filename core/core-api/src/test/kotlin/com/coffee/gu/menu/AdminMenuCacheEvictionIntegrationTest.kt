@@ -233,8 +233,8 @@ class AdminMenuCacheEvictionIntegrationTest {
         cacheManager.getCache(CacheConfig.LIMITED_MENU_POLICIES_CACHE)?.clear()
         jdbcTemplate.update(
             """
-            INSERT INTO limited_menu (menu_id, total_quantity, sold_quantity, max_purchase_per_user, entity_status, created_at, updated_at)
-            VALUES (?, 100, 0, 2, 'ACTIVE', NOW(), NOW())
+            INSERT INTO limited_menu (menu_id, total_quantity, max_purchase_per_user, entity_status, created_at, updated_at)
+            VALUES (?, 100, 2, 'ACTIVE', NOW(), NOW())
             """.trimIndent(),
             menu1Id,
         )

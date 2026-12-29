@@ -16,6 +16,7 @@ import com.coffee.gu.enums.PaymentMethod
 import com.coffee.gu.enums.PaymentState
 import com.coffee.gu.enums.TransactionType
 import com.coffee.gu.menu.LimitedMenuStockManager
+import com.coffee.gu.menu.LimitedMenuStockTarget
 import com.coffee.gu.order.Order
 import com.coffee.gu.order.OrderLine
 import com.coffee.gu.order.OrderManager
@@ -135,7 +136,7 @@ class PaymentWebhookSyncServiceTest {
     }
 
     @Test
-    @DisplayName("토스 상점관리자 직접 취소(CANCELED) 웹훅 수신 시 결제·주문을 취소하고 한정 수량 재고(DB+Redis)를 복구하며 중복 웹훅은 무시한다")
+    @DisplayName("토스 상점관리자 직접 취소(CANCELED) 웹훅 수신 시 결제·주문을 취소하고 한정 수량 재고를 단일 트랜잭션으로 복구하며 중복 웹훅은 무시한다")
     fun syncDirectCancelFromDashboardAndRestoreLimitedStock() {
         val order = createSampleOrder(OrderState.PAID)
         val paidPayment = createSamplePayment(PaymentState.SUCCESS, issuedCouponId = 55L)
@@ -177,11 +178,8 @@ class PaymentWebhookSyncServiceTest {
         assertThat(result.orderState).isEqualTo(OrderState.CANCELED)
 
         then(limitedMenuStockManager).should().releaseIfLimited(
-            orderKey = eq(order.key),
-            principalKey = eq(order.principal.key),
-            menuQuantities = eq(mapOf(4L to 1)),
-            restoreDbSoldQuantity = eq(true),
-            nowEpochMillis = any(),
+            target = eq(LimitedMenuStockTarget(order.key, order.toMenuQuantityMap())),
+            now = any(),
         )
         then(issuedCouponManager).should().revert(order.principal, 55L)
         then(stampRevertManager).should().revert(order)
@@ -200,8 +198,8 @@ class PaymentWebhookSyncServiceTest {
     }
 
     @Test
-    @DisplayName("가상계좌 입금 기한 만료(EXPIRED) 웹훅 수신 시 결제를 FAILED로 전환하고 선점된 Redis 한정 수량만 해제한다")
-    fun syncExpiredVirtualAccountAndReleaseRedisStockOnly() {
+    @DisplayName("가상계좌 입금 기한 만료(EXPIRED) 웹훅 수신 시 결제를 FAILED로 전환하고 선점된 한정 수량 예약을 해제한다")
+    fun syncExpiredVirtualAccountAndReleaseReservedStock() {
         val order = createSampleOrder(OrderState.CREATED)
         val pendingPayment = createSamplePayment(PaymentState.PENDING_PG)
         given(paymentReader.getByOrderKeyWithLock(order.key)).willReturn(pendingPayment)
@@ -221,11 +219,8 @@ class PaymentWebhookSyncServiceTest {
         assertThat(result.paymentState).isEqualTo(PaymentState.FAILED)
         assertThat(result.orderState).isEqualTo(OrderState.CANCELED)
         then(limitedMenuStockManager).should().releaseIfLimited(
-            orderKey = eq(order.key),
-            principalKey = eq(order.principal.key),
-            menuQuantities = eq(mapOf(4L to 1)),
-            restoreDbSoldQuantity = eq(false),
-            nowEpochMillis = any(),
+            target = eq(LimitedMenuStockTarget(order.key, order.toMenuQuantityMap())),
+            now = any(),
         )
         then(stampRevertManager).should(never()).revert(any())
     }

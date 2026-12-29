@@ -2,10 +2,8 @@ package com.coffee.gu.menu
 
 import com.coffee.gu.CoreException
 import com.coffee.gu.ErrorType
-import com.coffee.gu.enums.MenuType
-import com.coffee.gu.lock.LimitedMenuStockReservationManager
-import com.coffee.gu.lock.LimitedMenuStockReservationManager.ConfirmationResult
-import com.coffee.gu.lock.LimitedMenuStockReservationManager.ReservationResult
+import com.coffee.gu.enums.LimitedMenuReservationStatus
+import com.coffee.gu.enums.LimitedMenuStockConfirmationResult
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -18,19 +16,19 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
-import java.math.BigDecimal
+import java.time.LocalDateTime
 
 class LimitedMenuStockManagerTest {
 
     private val limitedMenuFinder: LimitedMenuFinder = mock()
-    private val limitedMenuManager: LimitedMenuManager = mock()
-    private val reservationManager: LimitedMenuStockReservationManager = mock()
+    private val stockReservationRepository: LimitedMenuStockReservationRepository = mock()
 
     private val manager = LimitedMenuStockManager(
         limitedMenuFinder = limitedMenuFinder,
-        limitedMenuManager = limitedMenuManager,
-        reservationManager = reservationManager,
+        stockReservationRepository = stockReservationRepository,
     )
+
+    private val fixedNow = LocalDateTime.of(2026, 12, 24, 15, 0, 0)
 
     @BeforeEach
     fun setUp() {
@@ -38,353 +36,266 @@ class LimitedMenuStockManagerTest {
             listOf(
                 LimitedMenuPolicy(100L, 1),
                 LimitedMenuPolicy(200L, 1),
-            )
+            ),
         )
     }
 
-    private fun createLimitedMenu(id: Long, menuId: Long, totalQty: Int = 10, maxPerUser: Int = 1): LimitedMenu {
-        val menu = Menu(
-            id = menuId,
-            name = "한정판 상품 $menuId",
-            type = MenuType.MD,
-            price = Price(salesPrice = BigDecimal("10000"), costPrice = BigDecimal("5000")),
-        )
-        return LimitedMenu(
-            id = id,
-            menu = menu,
-            totalQuantity = totalQty,
-            soldQuantity = 0,
-            maxPurchasePerUser = maxPerUser,
-        )
+    private fun sampleTarget(orderKey: String, menuQuantities: Map<Long, Int>): LimitedMenuStockTarget {
+        return LimitedMenuStockTarget(orderKey = orderKey, menuQuantities = menuQuantities)
     }
 
     @Test
-    @DisplayName("주문서에 한정 메뉴가 없으면 예약하지 않고 즉시 반환한다 (DB 조회 0회 검증)")
+    @DisplayName("주문서에 한정 메뉴가 없으면 예약하지 않고 즉시 반환한다")
     fun reserveIfLimited_emptyLimitedMenus_doesNothing() {
-        // given (메뉴 1L은 활성 한정 메뉴 목록에 없음)
-
-        // when
         manager.reserveIfLimited(
             orderKey = "ORD-001",
             principalKey = "USER-001",
             menuQuantities = mapOf(1L to 2),
+            now = fixedNow,
         )
 
-        // then
-        then(limitedMenuFinder).should(never()).getByMenuId(any())
-        then(reservationManager).shouldHaveNoInteractions()
+        then(stockReservationRepository).shouldHaveNoInteractions()
     }
 
     @Test
-    @DisplayName("한 주문에 서로 다른 종류의 한정 메뉴를 각 1개씩 포함하면 모두 정상 선점된다 (DB 조회 0회)")
-    fun reserveIfLimited_multipleLimitedMenus_success() {
-        // given
-        given(
-            reservationManager.reserve(
-                menuId = any(),
-                orderKey = any(),
-                principalKey = any(),
-                quantity = any(),
-                ttlMillis = any(),
-                nowEpochMillis = any(),
-                stockSupplier = any(),
-            )
-        ).willReturn(ReservationResult.RESERVED)
-
-        // when
-        manager.reserveIfLimited(
-            orderKey = "ORD-001",
-            principalKey = "USER-001",
-            menuQuantities = mapOf(100L to 1, 200L to 1),
-        )
-
-        // then
-        then(limitedMenuFinder).should(never()).getByMenuId(any())
-        then(reservationManager).should().reserve(
-            menuId = eq(100L),
-            orderKey = eq("ORD-001"),
-            principalKey = eq("USER-001"),
-            quantity = eq(1),
-            ttlMillis = any(),
-            nowEpochMillis = any(),
-            stockSupplier = any(),
-        )
-        then(reservationManager).should().reserve(
-            menuId = eq(200L),
-            orderKey = eq("ORD-001"),
-            principalKey = eq("USER-001"),
-            quantity = eq(1),
-            ttlMillis = any(),
-            nowEpochMillis = any(),
-            stockSupplier = any(),
-        )
-    }
-
-    @Test
-    @DisplayName("복수 종류 한정 메뉴 선점 중 두 번째 품목이 품절되면 이미 선점된 첫 번째 품목을 즉시 보상 해제(release)한다")
-    fun reserveIfLimited_multipleLimitedMenus_secondSoldOut_releasesFirst() {
-        // given
-        given(
-            reservationManager.reserve(
-                menuId = eq(100L),
-                orderKey = any(),
-                principalKey = any(),
-                quantity = any(),
-                ttlMillis = any(),
-                nowEpochMillis = any(),
-                stockSupplier = any(),
-            )
-        ).willReturn(ReservationResult.RESERVED)
-        given(
-            reservationManager.reserve(
-                menuId = eq(200L),
-                orderKey = any(),
-                principalKey = any(),
-                quantity = any(),
-                ttlMillis = any(),
-                nowEpochMillis = any(),
-                stockSupplier = any(),
-            )
-        ).willReturn(ReservationResult.SOLD_OUT)
-
-        // when & then
-        assertThatThrownBy {
-            manager.reserveIfLimited(
-                orderKey = "ORD-001",
-                principalKey = "USER-001",
-                menuQuantities = mapOf(100L to 1, 200L to 1),
-            )
-        }.isInstanceOf(CoreException::class.java)
-            .hasFieldOrPropertyWithValue("errorType", ErrorType.LIMITED_MENU_SOLD_OUT)
-
-        then(reservationManager).should().release(
-            menuId = eq(100L),
-            orderKey = eq("ORD-001"),
-            principalKey = eq("USER-001"),
-            quantity = eq(1),
-            nowEpochMillis = any(),
-        )
-    }
-
-    @Test
-    @DisplayName("1인당 최대 구매 수량을 초과하여 요청하면 LIMITED_MENU_EXCEED_MAX_PURCHASE_QUANTITY 예외가 발생한다")
+    @DisplayName("1인당 최대 구매 수량을 초과하면 LIMITED_MENU_EXCEED_MAX_PURCHASE_QUANTITY 예외가 발생한다")
     fun reserveIfLimited_exceedsMaxPurchasePerUser_throwsException() {
-        // given (100L의 maxPurchasePerUser는 1)
-
-        // when & then
         assertThatThrownBy {
             manager.reserveIfLimited(
                 orderKey = "ORD-001",
                 principalKey = "USER-001",
                 menuQuantities = mapOf(100L to 2),
+                now = fixedNow,
             )
         }.isInstanceOf(CoreException::class.java)
             .hasFieldOrPropertyWithValue("errorType", ErrorType.LIMITED_MENU_EXCEED_MAX_PURCHASE_QUANTITY)
 
-        then(reservationManager).shouldHaveNoInteractions()
+        then(stockReservationRepository).shouldHaveNoInteractions()
     }
 
     @Test
-    @DisplayName("단일 한정 메뉴 정상 선점 성공 시 예외 없이 완료된다 (DB 조회 0회)")
+    @DisplayName("단위 행이 충분하면 [stock_unit 점유 -> daily_purchase 선점 -> reservation 저장] 순으로 예약된다")
     fun reserveIfLimited_singleItem_success() {
-        // given
-        given(
-            reservationManager.reserve(
-                menuId = any(),
-                orderKey = any(),
-                principalKey = any(),
-                quantity = any(),
-                ttlMillis = any(),
-                nowEpochMillis = any(),
-                stockSupplier = any(),
-            )
-        ).willReturn(ReservationResult.RESERVED)
+        given(stockReservationRepository.findByOrderKeyAndMenuId("ORD-001", 100L)).willReturn(null)
+        given(stockReservationRepository.claimStockUnits(100L, 1)).willReturn(listOf(1))
+        given(stockReservationRepository.tryClaimDailyPurchase(100L, "USER-001", fixedNow.toLocalDate(), "ORD-001"))
+            .willReturn(true)
+        given(stockReservationRepository.saveReservation(any())).willAnswer { it.arguments[0] }
 
-        // when
         manager.reserveIfLimited(
             orderKey = "ORD-001",
             principalKey = "USER-001",
             menuQuantities = mapOf(100L to 1),
+            now = fixedNow,
         )
 
-        // then
-        then(limitedMenuFinder).should(never()).getByMenuId(any())
-        then(reservationManager).should().reserve(
-            menuId = any(),
-            orderKey = any(),
-            principalKey = any(),
-            quantity = any(),
-            ttlMillis = any(),
-            nowEpochMillis = any(),
-            stockSupplier = any(),
-        )
+        val order = inOrder(stockReservationRepository)
+        order.verify(stockReservationRepository).claimStockUnits(100L, 1)
+        order.verify(stockReservationRepository).tryClaimDailyPurchase(100L, "USER-001", fixedNow.toLocalDate(), "ORD-001")
+        order.verify(stockReservationRepository).saveReservation(any())
     }
 
     @Test
-    @DisplayName("재고 부족으로 SOLD_OUT 결과 반환 시 LIMITED_MENU_SOLD_OUT 예외가 발생한다")
-    fun reserveIfLimited_soldOut_throwsException() {
-        // given
-        given(
-            reservationManager.reserve(
-                menuId = any(),
-                orderKey = any(),
-                principalKey = any(),
-                quantity = any(),
-                ttlMillis = any(),
-                nowEpochMillis = any(),
-                stockSupplier = any(),
-            )
-        ).willReturn(ReservationResult.SOLD_OUT)
+    @DisplayName("단위 행 부족 시 만료 예약을 Lazy Reclaim한 뒤 재점유에 성공한다")
+    fun reserveIfLimited_whenStockUnitsEmpty_reclaimsExpiredAndSucceeds() {
+        val expiredReservation = LimitedMenuStockReservation(
+            id = 10L,
+            orderKey = "ORD-EXPIRED",
+            menuId = 100L,
+            principalKey = "USER-OLD",
+            quantity = 1,
+            unitSeqs = listOf(1),
+            status = LimitedMenuReservationStatus.RESERVED,
+            purchaseDate = fixedNow.toLocalDate(),
+            expiresAt = fixedNow.minusSeconds(10),
+        )
+        given(stockReservationRepository.findByOrderKeyAndMenuId("ORD-NEW", 100L)).willReturn(null)
+        given(stockReservationRepository.claimStockUnits(100L, 1))
+            .willReturn(emptyList())
+            .willReturn(listOf(1))
+        given(stockReservationRepository.findExpiredReservationsByMenuIdWithSkipLocked(eq(100L), eq(fixedNow), any()))
+            .willReturn(listOf(expiredReservation))
+        given(stockReservationRepository.tryClaimDailyPurchase(100L, "USER-NEW", fixedNow.toLocalDate(), "ORD-NEW"))
+            .willReturn(true)
+        given(stockReservationRepository.saveReservation(any())).willAnswer { it.arguments[0] }
 
-        // when & then
+        manager.reserveIfLimited(
+            orderKey = "ORD-NEW",
+            principalKey = "USER-NEW",
+            menuQuantities = mapOf(100L to 1),
+            now = fixedNow,
+        )
+
+        then(stockReservationRepository).should().releaseDailyPurchase(
+            100L,
+            "USER-OLD",
+            fixedNow.toLocalDate(),
+            "ORD-EXPIRED",
+        )
+        then(stockReservationRepository).should().restoreStockUnits(100L, listOf(1))
+    }
+
+    @Test
+    @DisplayName("재고 부족 및 만료 회수 대상도 없으면 LIMITED_MENU_SOLD_OUT 예외를 던진다")
+    fun reserveIfLimited_soldOut_throwsException() {
+        given(stockReservationRepository.findByOrderKeyAndMenuId("ORD-001", 100L)).willReturn(null)
+        given(stockReservationRepository.claimStockUnits(100L, 1)).willReturn(emptyList())
+        given(stockReservationRepository.findExpiredReservationsByMenuIdWithSkipLocked(eq(100L), eq(fixedNow), any()))
+            .willReturn(emptyList())
+
         assertThatThrownBy {
             manager.reserveIfLimited(
                 orderKey = "ORD-001",
                 principalKey = "USER-001",
                 menuQuantities = mapOf(100L to 1),
+                now = fixedNow,
             )
         }.isInstanceOf(CoreException::class.java)
             .hasFieldOrPropertyWithValue("errorType", ErrorType.LIMITED_MENU_SOLD_OUT)
     }
 
     @Test
-    @DisplayName("verifyAndConfirmIfLimited는 한정 메뉴가 없으면 즉시 CONFIRMED를 반환한다")
-    fun verifyAndConfirmIfLimited_empty_returnsConfirmed() {
-        // given (1L은 한정 메뉴가 아님)
+    @DisplayName("당일 이미 유효한 구매 이력이 있으면 LIMITED_MENU_ALREADY_PURCHASED 예외를 던진다")
+    fun reserveIfLimited_alreadyPurchased_throwsException() {
+        given(stockReservationRepository.findByOrderKeyAndMenuId("ORD-002", 100L)).willReturn(null)
+        given(stockReservationRepository.claimStockUnits(100L, 1)).willReturn(listOf(2))
+        given(stockReservationRepository.tryClaimDailyPurchase(100L, "USER-001", fixedNow.toLocalDate(), "ORD-002"))
+            .willReturn(false)
+        given(
+            stockReservationRepository.findExpiredReservationsByMenuIdAndPrincipalWithSkipLocked(
+                100L,
+                "USER-001",
+                fixedNow.toLocalDate(),
+                fixedNow,
+            ),
+        ).willReturn(emptyList())
 
-        // when
-        val result = manager.verifyAndConfirmIfLimited(
-            orderKey = "ORD-001",
-            principalKey = "USER-001",
-            menuQuantities = mapOf(1L to 1),
-        )
-
-        // then
-        assertThat(result).isEqualTo(ConfirmationResult.CONFIRMED)
-        then(limitedMenuFinder).should(never()).getByMenuId(any())
-        then(reservationManager).shouldHaveNoInteractions()
-    }
-
-    @Test
-    @DisplayName("verifyAndConfirmIfLimited는 주문 수량이 1인당 최대 구매 수량을 초과하면 LIMITED_MENU_EXCEED_MAX_PURCHASE_QUANTITY 예외가 발생한다")
-    fun verifyAndConfirmIfLimited_exceedsMaxPurchasePerUser_throwsException() {
-        // given (100L의 maxPurchasePerUser는 1)
-
-        // when & then
         assertThatThrownBy {
-            manager.verifyAndConfirmIfLimited(
-                orderKey = "ORD-001",
+            manager.reserveIfLimited(
+                orderKey = "ORD-002",
                 principalKey = "USER-001",
-                menuQuantities = mapOf(100L to 2),
+                menuQuantities = mapOf(100L to 1),
+                now = fixedNow,
             )
         }.isInstanceOf(CoreException::class.java)
-            .hasFieldOrPropertyWithValue("errorType", ErrorType.LIMITED_MENU_EXCEED_MAX_PURCHASE_QUANTITY)
-
-        then(reservationManager).shouldHaveNoInteractions()
+            .hasFieldOrPropertyWithValue("errorType", ErrorType.LIMITED_MENU_ALREADY_PURCHASED)
     }
 
     @Test
-    @DisplayName("confirmSoldQuantityInDbIfLimited는 단일 한정 메뉴의 DB 판매 수량을 증가시킨다")
-    fun confirmSoldQuantityInDbIfLimited_singleItem_increasesSoldQuantity() {
-        // given
-
-        // when
-        manager.confirmSoldQuantityInDbIfLimited(mapOf(100L to 1))
-
-        // then
-        then(limitedMenuManager).should().increaseSoldQuantity(100L, 1)
-    }
-
-    @Test
-    @DisplayName("confirmSoldQuantityInDbIfLimited는 여러 한정 메뉴가 포함되어도 각각의 DB 판매 수량을 증가시킨다")
-    fun confirmSoldQuantityInDbIfLimited_multipleItems_increasesEachSoldQuantity() {
-        // given
-
-        // when
-        manager.confirmSoldQuantityInDbIfLimited(mapOf(100L to 2, 200L to 3))
-
-        // then
-        then(limitedMenuManager).should().increaseSoldQuantity(100L, 2)
-        then(limitedMenuManager).should().increaseSoldQuantity(200L, 3)
-    }
-
-    @Test
-    @DisplayName("verifyAndConfirmIfLimited는 여러 한정 메뉴 중 하나라도 만료(EXPIRED)되면 이미 확정된 품목을 롤백(release)하고 EXPIRED를 반환한다")
-    fun verifyAndConfirmIfLimited_multipleItems_oneExpired_returnsExpired() {
-        // given
-        given(reservationManager.verifyAndConfirm(eq(100L), eq("ORD-001"), any()))
-            .willReturn(ConfirmationResult.CONFIRMED)
-        given(reservationManager.verifyAndConfirm(eq(200L), eq("ORD-001"), any()))
-            .willReturn(ConfirmationResult.EXPIRED)
-
-        // when
-        val result = manager.verifyAndConfirmIfLimited(
+    @DisplayName("beginConfirmationIfLimited는 여러 한정 메뉴 중 하나가 만료되면 앞선 메뉴를 해제하고 EXPIRED를 반환한다")
+    fun beginConfirmationIfLimited_oneExpired_releasesLockedAndReturnsExpired() {
+        val target = sampleTarget("ORD-001", mapOf(100L to 1, 200L to 1))
+        val valid100 = LimitedMenuStockReservation(
+            id = 1L,
             orderKey = "ORD-001",
+            menuId = 100L,
             principalKey = "USER-001",
-            menuQuantities = mapOf(100L to 1, 200L to 1),
+            quantity = 1,
+            unitSeqs = listOf(1),
+            status = LimitedMenuReservationStatus.RESERVED,
+            purchaseDate = fixedNow.toLocalDate(),
+            expiresAt = fixedNow.plusMinutes(2),
         )
-
-        // then
-        assertThat(result).isEqualTo(ConfirmationResult.EXPIRED)
-        then(reservationManager).should().verifyAndConfirm(eq(100L), eq("ORD-001"), any())
-        then(reservationManager).should().verifyAndConfirm(eq(200L), eq("ORD-001"), any())
-        then(reservationManager).should().release(
-            menuId = eq(100L),
-            orderKey = eq("ORD-001"),
-            principalKey = eq("USER-001"),
-            quantity = eq(1),
-            nowEpochMillis = any(),
-        )
-    }
-
-    @Test
-    @DisplayName("verifyAndConfirmIfLimited는 모든 한정 메뉴가 유효하면 CONFIRMED를 반환한다")
-    fun verifyAndConfirmIfLimited_multipleItems_allConfirmed_returnsConfirmed() {
-        // given
-        given(reservationManager.verifyAndConfirm(eq(100L), eq("ORD-001"), any()))
-            .willReturn(ConfirmationResult.CONFIRMED)
-        given(reservationManager.verifyAndConfirm(eq(200L), eq("ORD-001"), any()))
-            .willReturn(ConfirmationResult.CONFIRMED)
-
-        // when
-        val result = manager.verifyAndConfirmIfLimited(
+        val expired200 = LimitedMenuStockReservation(
+            id = 2L,
             orderKey = "ORD-001",
+            menuId = 200L,
             principalKey = "USER-001",
-            menuQuantities = mapOf(100L to 1, 200L to 1),
+            quantity = 1,
+            unitSeqs = listOf(1),
+            status = LimitedMenuReservationStatus.RESERVED,
+            purchaseDate = fixedNow.toLocalDate(),
+            expiresAt = fixedNow.minusSeconds(1),
         )
+        given(stockReservationRepository.findByOrderKeyAndMenuIdWithLock("ORD-001", 100L)).willReturn(valid100)
+        given(stockReservationRepository.findByOrderKeyAndMenuIdWithLock("ORD-001", 200L)).willReturn(expired200)
+        given(stockReservationRepository.saveReservation(any())).willAnswer { it.arguments[0] }
 
-        // then
-        assertThat(result).isEqualTo(ConfirmationResult.CONFIRMED)
-        then(reservationManager).should().verifyAndConfirm(eq(100L), eq("ORD-001"), any())
-        then(reservationManager).should().verifyAndConfirm(eq(200L), eq("ORD-001"), any())
-        then(reservationManager).should(never()).release(any(), any(), any(), any(), any())
+        val result = manager.beginConfirmationIfLimited(target, fixedNow)
+
+        assertThat(result).isEqualTo(LimitedMenuStockConfirmationResult.EXPIRED)
+        then(stockReservationRepository).should().restoreStockUnits(100L, listOf(1))
+        then(stockReservationRepository).should().restoreStockUnits(200L, listOf(1))
     }
 
     @Test
-    @DisplayName("활성 정책 목록이 정렬되어 있지 않아도 confirmSoldQuantityInDbIfLimited와 releaseIfLimited는 항상 menuId 오름차순으로 DB 락을 획득한다")
-    fun dbSoldQuantityUpdateAndRelease_alwaysFollowAscendingMenuIdOrder() {
-        // given: 캐시/DB 조회 결과가 menuId 역순(200L -> 100L)으로 반환되는 상황
+    @DisplayName("활성 정책이 역순이어도 confirmReservationIfLimited와 releaseIfLimited는 항상 menuId 오름차순으로 락을 획득한다")
+    fun confirmAndRelease_alwaysFollowAscendingMenuIdOrder() {
         given(limitedMenuFinder.getAllActivePolicies()).willReturn(
             listOf(
                 LimitedMenuPolicy(200L, 1),
                 LimitedMenuPolicy(100L, 1),
-            )
+            ),
         )
-
-        // when
-        manager.confirmSoldQuantityInDbIfLimited(mapOf(200L to 1, 100L to 1))
-        manager.releaseIfLimited(
-            orderKey = "ORD-ORDER-TEST",
+        val target = sampleTarget("ORD-ORDER-TEST", mapOf(200L to 1, 100L to 1))
+        val res100 = LimitedMenuStockReservation(
+            id = 1L,
+            orderKey = target.orderKey,
+            menuId = 100L,
             principalKey = "USER-001",
-            menuQuantities = mapOf(200L to 1, 100L to 1),
-            restoreDbSoldQuantity = true,
+            quantity = 1,
+            unitSeqs = listOf(1),
+            status = LimitedMenuReservationStatus.CONFIRMING,
+            purchaseDate = fixedNow.toLocalDate(),
+            expiresAt = fixedNow.plusMinutes(2),
         )
+        val res200 = LimitedMenuStockReservation(
+            id = 2L,
+            orderKey = target.orderKey,
+            menuId = 200L,
+            principalKey = "USER-001",
+            quantity = 1,
+            unitSeqs = listOf(1),
+            status = LimitedMenuReservationStatus.CONFIRMING,
+            purchaseDate = fixedNow.toLocalDate(),
+            expiresAt = fixedNow.plusMinutes(2),
+        )
+        given(stockReservationRepository.findByOrderKeyAndMenuIdWithLock(target.orderKey, 100L)).willReturn(res100)
+        given(stockReservationRepository.findByOrderKeyAndMenuIdWithLock(target.orderKey, 200L)).willReturn(res200)
+        given(stockReservationRepository.saveReservation(any())).willAnswer { it.arguments[0] }
 
-        // then: 항상 100L -> 200L 오름차순으로 DB 락(FOR UPDATE) 호출
-        val order = inOrder(limitedMenuManager)
-        order.verify(limitedMenuManager).increaseSoldQuantity(100L, 1)
-        order.verify(limitedMenuManager).increaseSoldQuantity(200L, 1)
-        order.verify(limitedMenuManager).decreaseSoldQuantity(100L, 1)
-        order.verify(limitedMenuManager).decreaseSoldQuantity(200L, 1)
+        manager.confirmReservationIfLimited(target, fixedNow)
+        manager.releaseIfLimited(target, fixedNow)
+
+        val lockOrder = inOrder(stockReservationRepository)
+        lockOrder.verify(stockReservationRepository).findByOrderKeyAndMenuIdWithLock(target.orderKey, 100L)
+        lockOrder.verify(stockReservationRepository).findByOrderKeyAndMenuIdWithLock(target.orderKey, 200L)
+        lockOrder.verify(stockReservationRepository).findByOrderKeyAndMenuIdWithLock(target.orderKey, 100L)
+        lockOrder.verify(stockReservationRepository).findByOrderKeyAndMenuIdWithLock(target.orderKey, 200L)
+    }
+
+    @Test
+    @DisplayName("reclaimExpiredBatch는 만료 예약을 SKIP LOCKED로 조회해 EXPIRED 전환 및 단위 행을 복구한다")
+    fun reclaimExpiredBatch_expiresAndRestoresUnits() {
+        val expired = LimitedMenuStockReservation(
+            id = 99L,
+            orderKey = "ORD-BATCH-1",
+            menuId = 100L,
+            principalKey = "USER-9",
+            quantity = 1,
+            unitSeqs = listOf(5),
+            status = LimitedMenuReservationStatus.RESERVED,
+            purchaseDate = fixedNow.toLocalDate(),
+            expiresAt = fixedNow.minusMinutes(1),
+        )
+        given(stockReservationRepository.findExpiredReservationsWithSkipLocked(fixedNow, 100))
+            .willReturn(listOf(expired))
+        given(stockReservationRepository.saveReservation(any())).willAnswer { it.arguments[0] }
+
+        val count = manager.reclaimExpiredBatch(fixedNow, 100)
+
+        assertThat(count).isEqualTo(1)
+        then(stockReservationRepository).should().releaseDailyPurchase(100L, "USER-9", fixedNow.toLocalDate(), "ORD-BATCH-1")
+        then(stockReservationRepository).should().restoreStockUnits(100L, listOf(5))
+    }
+
+    @Test
+    @DisplayName("getAvailableStock은 남은 단위 행 수와 미회수 만료 예약 수량을 합산한다")
+    fun getAvailableStock_combinesUnitsAndExpiredReserved() {
+        given(stockReservationRepository.countAvailableStockUnits(100L)).willReturn(3)
+        given(stockReservationRepository.sumExpiredReservedQuantityByMenuId(100L, fixedNow)).willReturn(2)
+
+        assertThat(manager.getAvailableStock(100L, fixedNow)).isEqualTo(5)
+        then(limitedMenuFinder).should(never()).getByMenuId(any())
     }
 }

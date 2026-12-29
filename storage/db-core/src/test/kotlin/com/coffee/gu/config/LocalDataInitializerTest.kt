@@ -62,9 +62,11 @@ class LocalDataInitializerTest {
         val cartItemCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM cart_item WHERE principal_key = 'U1'", Long::class.java)
         val externalMenuMappingCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM external_menu_mapping", Long::class.java)
         val storeDeviceCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM store_device", Long::class.java)
+        val limitedMenuCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM limited_menu", Long::class.java)
+        val limitedMenuStockUnitCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM limited_menu_stock_unit", Long::class.java)
 
         assertThat(categoryCount).isEqualTo(4L)
-        assertThat(menuCount).isEqualTo(6L)
+        assertThat(menuCount).isEqualTo(7L)
         assertThat(optionGroupCount).isEqualTo(4L)
         assertThat(optionCount).isEqualTo(9L)
         assertThat(storeCount).isEqualTo(2L)
@@ -76,6 +78,8 @@ class LocalDataInitializerTest {
         assertThat(cartItemCount).isEqualTo(1L)
         assertThat(externalMenuMappingCount).isEqualTo(8L)
         assertThat(storeDeviceCount).isEqualTo(4L)
+        assertThat(limitedMenuCount).isEqualTo(1L)
+        assertThat(limitedMenuStockUnitCount).isEqualTo(10L)
     }
 
     @Test
@@ -115,5 +119,18 @@ class LocalDataInitializerTest {
 
         val afterCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM store_device", Long::class.java)
         assertThat(afterCount).isEqualTo(4L)
+    }
+
+    @Test
+    @DisplayName("기존 데이터가 있어도 limited_menu_stock_unit이 비어 있으면 시드 데이터를 보충 적재한다")
+    fun testBackfillWhenLimitedMenuStockMissing() {
+        jdbcTemplate.execute("DELETE FROM limited_menu_stock_unit")
+        val beforeCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM limited_menu_stock_unit", Long::class.java)
+        assertThat(beforeCount).isEqualTo(0L)
+
+        localDataInitializer.run(org.springframework.boot.DefaultApplicationArguments())
+
+        val afterCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM limited_menu_stock_unit", Long::class.java)
+        assertThat(afterCount).isEqualTo(10L)
     }
 }

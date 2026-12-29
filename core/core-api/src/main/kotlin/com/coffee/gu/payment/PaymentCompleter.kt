@@ -8,9 +8,11 @@ import com.coffee.gu.coupon.IssuedCouponManager
 import com.coffee.gu.enums.TransactionType
 import com.coffee.gu.event.OutboxEventPublisher
 import com.coffee.gu.menu.LimitedMenuStockManager
+import com.coffee.gu.menu.LimitedMenuStockTarget
 import com.coffee.gu.order.Order
 import com.coffee.gu.order.OrderManager
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
 
@@ -24,7 +26,7 @@ class PaymentCompleter(
     private val outboxEventPublisher: OutboxEventPublisher,
     private val limitedMenuStockManager: LimitedMenuStockManager,
 ) {
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     fun complete(order: Order, paymentId: Long, confirmedPayment: PGConfirmResult): PaymentApprovalResult {
         val payment = paymentReader.getByIdWithLock(paymentId)
         val extKey = payment.externalPaymentKey ?: ""
@@ -39,7 +41,9 @@ class PaymentCompleter(
             paymentManager.save(payment)
             return PaymentApprovalResult.failed(order.key, extKey, paidAt)
         }
-        limitedMenuStockManager.confirmSoldQuantityInDbIfLimited(order.toMenuQuantityMap())
+        limitedMenuStockManager.confirmReservationIfLimited(
+            LimitedMenuStockTarget(order.key, order.toMenuQuantityMap()),
+        )
         paymentManager.pay(payment, confirmedPayment)
         orderManager.pay(order)
         issuedCouponManager.use(payment.principal, payment.issuedCouponId)

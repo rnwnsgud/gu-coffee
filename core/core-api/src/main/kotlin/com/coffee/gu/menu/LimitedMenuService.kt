@@ -1,6 +1,8 @@
 package com.coffee.gu.menu
 
 import org.springframework.stereotype.Service
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 @Service
 class LimitedMenuService(
@@ -13,8 +15,8 @@ class LimitedMenuService(
 
     fun getAvailableStock(
         menuId: Long,
-        nowEpochMillis: Long = System.currentTimeMillis(),
+        now: LocalDateTime = LocalDateTime.now(ZoneId.of("Asia/Seoul")),
     ): Int {
-        return limitedMenuStockManager.getAvailableStock(menuId, nowEpochMillis)
+        return limitedMenuStockManager.getAvailableStock(menuId, now)
     }
 }

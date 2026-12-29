@@ -14,6 +14,7 @@ import com.coffee.gu.payment.PaymentWebhookSyncAction
 import com.coffee.gu.payment.PaymentWebhookSyncPort
 import com.coffee.gu.payment.PaymentWebhookSyncResult
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 
 @Service
@@ -24,7 +25,7 @@ class PaymentWebhookSyncService(
     private val paymentWebhookSynchronizer: PaymentWebhookSynchronizer,
 ) : PaymentWebhookSyncPort {
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     override fun syncStatus(command: PaymentWebhookCommand): PaymentWebhookSyncResult {
         val payment = paymentReader.getByOrderKeyWithLock(command.orderKey)
         val order = orderReader.getByOrderKey(command.orderKey)

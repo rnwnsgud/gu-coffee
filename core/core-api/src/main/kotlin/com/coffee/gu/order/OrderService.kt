@@ -3,7 +3,6 @@ package com.coffee.gu.order
 import com.coffee.gu.Principal
 import com.coffee.gu.enums.OrderState
 import com.coffee.gu.idempotency.ApiIdempotencyHandler
-import com.coffee.gu.menu.LimitedMenuStockManager
 import com.coffee.gu.menu.MenuFinder
 import org.springframework.stereotype.Service
 
@@ -12,7 +11,6 @@ class OrderService(
     private val orderManager: OrderManager,
     private val orderReader: OrderReader,
     private val menuFinder: MenuFinder,
-    private val limitedMenuStockManager: LimitedMenuStockManager,
     private val recipeStockValidator: RecipeStockValidator,
     private val apiIdempotencyHandler: ApiIdempotencyHandler,
 ) : ExternalOrderCreator {
@@ -47,23 +45,7 @@ class OrderService(
         val menus = menuFinder.findAllByIdIn(newOrder.menuIds.toList())
         val orderMenus = OrderMenus.from(menus, newOrder.menuIds)
         val orderKey = Order.generateKey()
-        val menuQuantities = newOrder.toMenuQuantityMap()
-        limitedMenuStockManager.reserveIfLimited(
-            orderKey = orderKey,
-            principalKey = newOrder.principal.key,
-            menuQuantities = menuQuantities,
-        )
-        return try {
-            orderManager.create(newOrder, orderMenus, orderKey)
-        } catch (e: Exception) {
-            limitedMenuStockManager.releaseIfLimited(
-                orderKey = orderKey,
-                principalKey = newOrder.principal.key,
-                menuQuantities = menuQuantities,
-                restoreDbSoldQuantity = false,
-            )
-            throw e
-        }
+        return orderManager.create(newOrder, orderMenus, orderKey)
     }
 
     fun getPaidOrders(principal: Principal): List<OrderSummary> {

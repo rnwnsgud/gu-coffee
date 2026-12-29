@@ -7,6 +7,7 @@ import com.coffee.gu.payment.Payment
 import com.coffee.gu.payment.PaymentManager
 import com.coffee.gu.payment.PaymentReader
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 
 @Component
@@ -17,7 +18,7 @@ class CancelTxHandler(
     private val cancelRecorder: CancelRecorder,
     private val eventLogRepository: EventLogRepository,
 ) {
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     fun completeCancelTx(
         order: Order,
         payment: Payment,

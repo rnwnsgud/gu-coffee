@@ -2,8 +2,9 @@ package com.coffee.gu.payment
 
 import com.coffee.gu.PGConfirmResult
 import com.coffee.gu.PaymentGatewayConfirm
-import com.coffee.gu.lock.LimitedMenuStockReservationManager.ConfirmationResult
+import com.coffee.gu.enums.LimitedMenuStockConfirmationResult
 import com.coffee.gu.menu.LimitedMenuStockManager
+import com.coffee.gu.menu.LimitedMenuStockTarget
 import com.coffee.gu.order.Order
 import org.springframework.stereotype.Service
 
@@ -26,13 +27,10 @@ class PaymentService(
         if (!payment.isReady) return PaymentApprovalResult.fromExisting(payment)
         val pgPayment = paymentGatewayProcessor.getPGPayment(order.key)
         payment = paymentPreparer.prepare(order, pgPayment)
-        val menuQuantities = order.toMenuQuantityMap()
-        val confirmationResult = limitedMenuStockManager.verifyAndConfirmIfLimited(
-            orderKey = order.key,
-            principalKey = order.principal.key,
-            menuQuantities = menuQuantities,
+        val confirmationResult = limitedMenuStockManager.beginConfirmationIfLimited(
+            LimitedMenuStockTarget(order.key, order.toMenuQuantityMap()),
         )
-        if (confirmationResult == ConfirmationResult.EXPIRED) {
+        if (confirmationResult == LimitedMenuStockConfirmationResult.EXPIRED) {
             paymentApprovalFailureResolver.handleExpiredReservation(order, payment, pgPayment)
         }
         val pgConfirmResult: PGConfirmResult = try {
@@ -40,7 +38,7 @@ class PaymentService(
                 PaymentGatewayConfirm(pgPayment.paymentKey, pgPayment.orderKey, pgPayment.amount)
             )
         } catch (e: Exception) {
-            return paymentApprovalFailureResolver.resolveApprovalFailure(order, payment, pgPayment, menuQuantities)
+            return paymentApprovalFailureResolver.resolveApprovalFailure(order, payment, pgPayment)
         }
         return try {
             paymentCompleter.complete(order, payment.id, pgConfirmResult)
@@ -49,7 +47,6 @@ class PaymentService(
                 order = order,
                 payment = payment,
                 paymentKey = pgConfirmResult.paymentKey,
-                menuQuantities = menuQuantities,
                 exception = e,
             )
         }

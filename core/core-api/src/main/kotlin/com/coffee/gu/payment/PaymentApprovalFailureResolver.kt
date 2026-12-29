@@ -7,6 +7,7 @@ import com.coffee.gu.PGPayment
 import com.coffee.gu.PaymentGatewayCancel
 import com.coffee.gu.PaymentGatewayStatus
 import com.coffee.gu.menu.LimitedMenuStockManager
+import com.coffee.gu.menu.LimitedMenuStockTarget
 import com.coffee.gu.order.Order
 import org.springframework.stereotype.Component
 import java.time.LocalDateTime
@@ -54,16 +55,15 @@ class PaymentApprovalFailureResolver(
         order: Order,
         payment: Payment,
         pgPayment: PGPayment,
-        menuQuantities: Map<Long, Int>,
     ): PaymentApprovalResult {
         val currentPg = try {
             paymentGatewayProcessor.getPGPayment(order.key)
         } catch (inquiryEx: Exception) {
-            return handleInquiryFailure(order, payment, pgPayment, menuQuantities)
+            return handleInquiryFailure(order, payment, pgPayment)
         }
 
         return when (currentPg.status) {
-            PaymentGatewayStatus.DONE -> handleApprovedRecovery(order, payment, currentPg, menuQuantities)
+            PaymentGatewayStatus.DONE -> handleApprovedRecovery(order, payment, currentPg)
             PaymentGatewayStatus.IN_PROGRESS, PaymentGatewayStatus.WAITING_FOR_DEPOSIT ->
                 PaymentApprovalResult.pending(order.key, currentPg.paymentKey, LocalDateTime.now())
             PaymentGatewayStatus.READY,
@@ -71,7 +71,7 @@ class PaymentApprovalFailureResolver(
             PaymentGatewayStatus.EXPIRED,
             PaymentGatewayStatus.CANCELED,
             PaymentGatewayStatus.PARTIAL_CANCELED,
-            -> handleUnapprovedFailure(order, payment, menuQuantities)
+            -> handleUnapprovedFailure(order, payment)
         }
     }
 
@@ -79,15 +79,9 @@ class PaymentApprovalFailureResolver(
         order: Order,
         payment: Payment,
         paymentKey: String,
-        menuQuantities: Map<Long, Int>,
         exception: Exception,
     ): PaymentApprovalResult {
-        limitedMenuStockManager.releaseIfLimited(
-            orderKey = order.key,
-            principalKey = order.principal.key,
-            menuQuantities = menuQuantities,
-            restoreDbSoldQuantity = false,
-        )
+        limitedMenuStockManager.releaseIfLimited(LimitedMenuStockTarget(order.key, order.toMenuQuantityMap()))
         if (exception is CoreException && exception.errorType == ErrorType.LIMITED_MENU_SOLD_OUT) {
             autoCancelOversoldPayment(order, payment, paymentKey)
         } else {
@@ -108,14 +102,8 @@ class PaymentApprovalFailureResolver(
         order: Order,
         payment: Payment,
         pgPayment: PGPayment,
-        menuQuantities: Map<Long, Int>,
     ): PaymentApprovalResult {
-        limitedMenuStockManager.releaseIfLimited(
-            orderKey = order.key,
-            principalKey = order.principal.key,
-            menuQuantities = menuQuantities,
-            restoreDbSoldQuantity = false,
-        )
+        limitedMenuStockManager.releaseIfLimited(LimitedMenuStockTarget(order.key, order.toMenuQuantityMap()))
         return cancelOrCompensate(
             order = order,
             payment = payment,
@@ -131,7 +119,6 @@ class PaymentApprovalFailureResolver(
         order: Order,
         payment: Payment,
         currentPg: PGPayment,
-        menuQuantities: Map<Long, Int>,
     ): PaymentApprovalResult {
         val recoveredResult = PGConfirmResult.success(
             currentPg.orderKey,
@@ -147,7 +134,6 @@ class PaymentApprovalFailureResolver(
                 order = order,
                 payment = payment,
                 paymentKey = currentPg.paymentKey,
-                menuQuantities = menuQuantities,
                 exception = e,
             )
         }
@@ -156,14 +142,8 @@ class PaymentApprovalFailureResolver(
     private fun handleUnapprovedFailure(
         order: Order,
         payment: Payment,
-        menuQuantities: Map<Long, Int>,
     ): PaymentApprovalResult {
-        limitedMenuStockManager.releaseIfLimited(
-            orderKey = order.key,
-            principalKey = order.principal.key,
-            menuQuantities = menuQuantities,
-            restoreDbSoldQuantity = false,
-        )
+        limitedMenuStockManager.releaseIfLimited(LimitedMenuStockTarget(order.key, order.toMenuQuantityMap()))
         paymentCompleter.failProcess(order, payment, "PG_APPROVE_TIMEOUT", "승인 타임아웃 후 미승인 확인")
         return PaymentApprovalResult.failed(order.key, payment.externalPaymentKey ?: "", LocalDateTime.now())
     }

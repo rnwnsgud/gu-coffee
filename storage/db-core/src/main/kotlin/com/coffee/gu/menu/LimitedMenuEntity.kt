@@ -24,11 +24,10 @@ class LimitedMenuEntity(
     var id: Long = 0,
     val menuId: Long,
     val totalQuantity: Int,
-    var soldQuantity: Int = 0,
     val maxPurchasePerUser: Int = 1,
 ) : BaseEntity() {
 
-    fun toModel(menu: Menu): LimitedMenu {
+    fun toModel(menu: Menu, soldQuantity: Int): LimitedMenu {
         return LimitedMenu(
             id = id,
             menu = menu,
@@ -43,17 +42,5 @@ class LimitedMenuEntity(
             menuId = menuId,
             maxPurchasePerUser = maxPurchasePerUser,
         )
-    }
-
-    companion object {
-        fun from(limitedMenu: LimitedMenu): LimitedMenuEntity {
-            return LimitedMenuEntity(
-                id = limitedMenu.id,
-                menuId = limitedMenu.menu.id,
-                totalQuantity = limitedMenu.totalQuantity,
-                soldQuantity = limitedMenu.soldQuantity,
-                maxPurchasePerUser = limitedMenu.maxPurchasePerUser,
-            )
-        }
     }
 }
