@@ -64,12 +64,13 @@ class OrderControllerTest : RestDocsTest() {
     @DisplayName("앱 즉시 주문 생성 API")
     fun createOrder() {
         val request = CreateOrderRequest(menuId = 6L, quantity = 1L, storeId = 1L)
-        given(orderService.create(any())).willReturn("0S6DXFAGW286R")
+        given(orderService.create(any(), eq("ORDER-IDEMP-001"))).willReturn("0S6DXFAGW286R")
 
         mockMvc.perform(
             post("/v1/orders")
                 .header("Gu-Coffee-com.coffee.gu.Principal-Id", "U1")
                 .header("Gu-Coffee-com.coffee.gu.Principal-Type", "USER")
+                .header("Idempotency-Key", "ORDER-IDEMP-001")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)),
         )
@@ -85,6 +86,7 @@ class OrderControllerTest : RestDocsTest() {
                         requestHeaders(
                             headerWithName("Gu-Coffee-com.coffee.gu.Principal-Id").description("사용자 식별자 (예: U1)"),
                             headerWithName("Gu-Coffee-com.coffee.gu.Principal-Type").description("사용자 타입 (USER/GUEST)"),
+                            headerWithName("Idempotency-Key").description("중복 주문 방지를 위한 클라이언트 멱등 키 (선택)").optional(),
                         ),
                         requestFields(
                             fieldWithPath("menuId").description("주문할 메뉴 식별자 (예: 1=아메리카노, 2=카페라떼, 6=모닝세트)"),
@@ -117,12 +119,13 @@ class OrderControllerTest : RestDocsTest() {
         )
         val request = CreateOrderFromCartRequest(storeId = 1L, cartItemIds = setOf(1L))
         given(cartService.getCart(any())).willReturn(cart)
-        given(orderService.create(any())).willReturn("0S6DXFAGW9999")
+        given(orderService.create(any(), eq("CART-ORDER-IDEMP-001"))).willReturn("0S6DXFAGW9999")
 
         mockMvc.perform(
             post("/v1/cart-orders")
                 .header("Gu-Coffee-com.coffee.gu.Principal-Id", "U1")
                 .header("Gu-Coffee-com.coffee.gu.Principal-Type", "USER")
+                .header("Idempotency-Key", "CART-ORDER-IDEMP-001")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)),
         )
@@ -138,6 +141,7 @@ class OrderControllerTest : RestDocsTest() {
                         requestHeaders(
                             headerWithName("Gu-Coffee-com.coffee.gu.Principal-Id").description("사용자 식별자 (예: U1)"),
                             headerWithName("Gu-Coffee-com.coffee.gu.Principal-Type").description("사용자 타입 (USER/GUEST)"),
+                            headerWithName("Idempotency-Key").description("중복 주문 방지를 위한 클라이언트 멱등 키 (선택)").optional(),
                         ),
                         requestFields(
                             fieldWithPath("storeId").description("주문 매장 식별자 (예: 1=강남본점, 2=판교역점)"),

@@ -6,6 +6,7 @@ import com.coffee.gu.PGPayment
 import com.coffee.gu.PaymentGateway
 import com.coffee.gu.PaymentGatewayCancel
 import com.coffee.gu.PaymentGatewayConfirm
+import com.coffee.gu.PaymentGatewayRetryableException
 import org.springframework.resilience.annotation.Retryable
 import org.springframework.stereotype.Component
 
@@ -18,7 +19,7 @@ class PaymentGatewayProcessor(
     }
 
     @Retryable(
-        includes = [Exception::class],
+        includes = [PaymentGatewayRetryableException::class],
         maxRetries = 2,
         delay = 1000
     )

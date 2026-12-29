@@ -10,6 +10,7 @@ import com.coffee.gu.enums.OrderState
 import com.coffee.gu.enums.PaymentMethod
 import com.coffee.gu.enums.PaymentState
 import com.coffee.gu.menu.LimitedMenuStockManager
+import com.coffee.gu.menu.LimitedMenuStockTarget
 import com.coffee.gu.order.Order
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -151,7 +152,7 @@ class PaymentApprovalFailureResolverTest {
         val successResult = PaymentApprovalResult.approved(order.key, "PAY-KEY-1", java.time.LocalDateTime.now())
         given(paymentCompleter.complete(eq(order), eq(payment.id), any())).willReturn(successResult)
 
-        val result = resolver.resolveApprovalFailure(order, payment, pgPayment, mapOf(100L to 1))
+        val result = resolver.resolveApprovalFailure(order, payment, pgPayment)
 
         assertThat(result.paymentState).isEqualTo(PaymentState.SUCCESS)
         then(paymentCompleter).should().complete(eq(order), eq(payment.id), any())
@@ -163,15 +164,12 @@ class PaymentApprovalFailureResolverTest {
         val readyPgPayment = PGPayment("PAY-KEY-1", "ORD-TEST-1", BigDecimal.valueOf(10000), PaymentGatewayStatus.READY)
         given(paymentGatewayProcessor.getPGPayment(order.key)).willReturn(readyPgPayment)
 
-        val result = resolver.resolveApprovalFailure(order, payment, pgPayment, mapOf(100L to 1))
+        val result = resolver.resolveApprovalFailure(order, payment, pgPayment)
 
         assertThat(result.paymentState).isEqualTo(PaymentState.FAILED)
         then(limitedMenuStockManager).should().releaseIfLimited(
-            orderKey = eq(order.key),
-            principalKey = eq(order.principal.key),
-            menuQuantities = eq(mapOf(100L to 1)),
-            restoreDbSoldQuantity = eq(false),
-            nowEpochMillis = any(),
+            target = eq(LimitedMenuStockTarget(order.key, order.toMenuQuantityMap())),
+            now = any(),
         )
         then(paymentCompleter).should().failProcess(order, payment, "PG_APPROVE_TIMEOUT", "승인 타임아웃 후 미승인 확인")
     }
@@ -182,18 +180,15 @@ class PaymentApprovalFailureResolverTest {
         willThrow(RuntimeException("상태 조회 타임아웃"))
             .given(paymentGatewayProcessor).getPGPayment(order.key)
 
-        val result = resolver.resolveApprovalFailure(order, payment, pgPayment, mapOf(100L to 1))
+        val result = resolver.resolveApprovalFailure(order, payment, pgPayment)
 
         assertThat(result.paymentState).isEqualTo(PaymentState.FAILED)
         then(paymentGatewayProcessor).should().cancelPayment(
             PaymentGatewayCancel("PAY-KEY-1", "승인 응답 및 상태 조회 타임아웃에 따른 자동 망취소")
         )
         then(limitedMenuStockManager).should().releaseIfLimited(
-            orderKey = eq(order.key),
-            principalKey = eq(order.principal.key),
-            menuQuantities = eq(mapOf(100L to 1)),
-            restoreDbSoldQuantity = eq(false),
-            nowEpochMillis = any(),
+            target = eq(LimitedMenuStockTarget(order.key, order.toMenuQuantityMap())),
+            now = any(),
         )
         then(paymentCompleter).should().failProcess(order, payment, "NETWORK_TIMEOUT", "승인 및 상태 조회 네트워크 타임아웃")
     }
@@ -206,14 +201,11 @@ class PaymentApprovalFailureResolverTest {
         willThrow(RuntimeException("망취소 타임아웃"))
             .given(paymentGatewayProcessor).cancelPayment(any())
 
-        val result = resolver.resolveApprovalFailure(order, payment, pgPayment, mapOf(100L to 1))
+        val result = resolver.resolveApprovalFailure(order, payment, pgPayment)
 
         then(limitedMenuStockManager).should().releaseIfLimited(
-            orderKey = eq(order.key),
-            principalKey = eq(order.principal.key),
-            menuQuantities = eq(mapOf(100L to 1)),
-            restoreDbSoldQuantity = eq(false),
-            nowEpochMillis = any(),
+            target = eq(LimitedMenuStockTarget(order.key, order.toMenuQuantityMap())),
+            now = any(),
         )
         then(paymentCompleter).should().compensateApprovalFailure(
             eq(order),
@@ -231,15 +223,12 @@ class PaymentApprovalFailureResolverTest {
         willThrow(RuntimeException("DB 데드락 에러"))
             .given(paymentCompleter).complete(eq(order), eq(payment.id), any())
 
-        val result = resolver.resolveApprovalFailure(order, payment, pgPayment, mapOf(100L to 1))
+        val result = resolver.resolveApprovalFailure(order, payment, pgPayment)
 
         assertThat(result.paymentState).isEqualTo(PaymentState.FAILED)
         then(limitedMenuStockManager).should().releaseIfLimited(
-            orderKey = eq(order.key),
-            principalKey = eq(order.principal.key),
-            menuQuantities = eq(mapOf(100L to 1)),
-            restoreDbSoldQuantity = eq(false),
-            nowEpochMillis = any(),
+            target = eq(LimitedMenuStockTarget(order.key, order.toMenuQuantityMap())),
+            now = any(),
         )
         then(paymentGatewayProcessor).should().cancelPayment(
             PaymentGatewayCancel("PAY-KEY-1", "DB 데드락 에러")
@@ -258,14 +247,11 @@ class PaymentApprovalFailureResolverTest {
         willThrow(RuntimeException("망취소 타임아웃"))
             .given(paymentGatewayProcessor).cancelPayment(any())
 
-        resolver.resolveApprovalFailure(order, payment, pgPayment, mapOf(100L to 1))
+        resolver.resolveApprovalFailure(order, payment, pgPayment)
 
         then(limitedMenuStockManager).should().releaseIfLimited(
-            orderKey = eq(order.key),
-            principalKey = eq(order.principal.key),
-            menuQuantities = eq(mapOf(100L to 1)),
-            restoreDbSoldQuantity = eq(false),
-            nowEpochMillis = any(),
+            target = eq(LimitedMenuStockTarget(order.key, order.toMenuQuantityMap())),
+            now = any(),
         )
         then(paymentGatewayProcessor).should().cancelPayment(
             PaymentGatewayCancel("PAY-KEY-1", "DB 데드락 에러")

@@ -7,6 +7,10 @@ class MenuRecipeRepositoryImpl(
     private val menuRecipeJpaRepository: MenuRecipeJpaRepository,
 ) : MenuRecipeRepository {
 
+    override fun findAll(): List<MenuRecipe> {
+        return menuRecipeJpaRepository.findAll().map { it.toModel() }
+    }
+
     override fun findAllByMenuIdIn(menuIds: Collection<Long>): List<MenuRecipe> {
         if (menuIds.isEmpty()) return emptyList()
         return menuRecipeJpaRepository.findAllByMenuIdIn(menuIds).map { it.toModel() }

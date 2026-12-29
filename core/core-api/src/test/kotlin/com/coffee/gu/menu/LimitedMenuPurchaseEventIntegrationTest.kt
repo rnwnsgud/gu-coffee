@@ -14,7 +14,6 @@ import com.coffee.gu.enums.OrderState
 import com.coffee.gu.enums.PaymentMethod
 import com.coffee.gu.enums.PaymentState
 import com.coffee.gu.enums.StoreStatus
-import com.coffee.gu.lock.LimitedMenuStockReservationManager
 import com.coffee.gu.order.NewOrder
 import com.coffee.gu.order.NewOrderLine
 import com.coffee.gu.order.OrderService
@@ -38,11 +37,14 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.annotation.DirtiesContext
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.math.BigDecimal
+import java.sql.Timestamp
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -62,19 +64,16 @@ class LimitedMenuPurchaseEventIntegrationTest {
     private lateinit var cancelService: CancelService
 
     @Autowired
-    private lateinit var menuFinder: MenuFinder
-
-    @Autowired
-    private lateinit var limitedMenuRepository: LimitedMenuRepository
-
-    @Autowired
     private lateinit var limitedMenuFinder: LimitedMenuFinder
 
     @Autowired
     private lateinit var limitedMenuStockManager: LimitedMenuStockManager
 
     @Autowired
-    private lateinit var reservationManager: LimitedMenuStockReservationManager
+    private lateinit var limitedMenuJpaRepository: LimitedMenuJpaRepository
+
+    @Autowired
+    private lateinit var stockUnitJpaRepository: LimitedMenuStockUnitJpaRepository
 
     @Autowired
     private lateinit var menuJpaRepository: MenuJpaRepository
@@ -84,6 +83,9 @@ class LimitedMenuPurchaseEventIntegrationTest {
 
     @Autowired
     private lateinit var paymentRepository: PaymentRepository
+
+    @Autowired
+    private lateinit var jdbcTemplate: JdbcTemplate
 
     @MockitoBean
     private lateinit var paymentGateway: PaymentGateway
@@ -112,24 +114,33 @@ class LimitedMenuPurchaseEventIntegrationTest {
         limitedMenuId = savedMenu.id
     }
 
-    private fun registerLimitedMenu(totalQuantity: Int, maxPurchasePerUser: Int = 1): LimitedMenu {
-        val targetMenu = menuFinder.getById(limitedMenuId)
-        val createdLimitedMenu = limitedMenuRepository.save(
-            LimitedMenu(
-                menu = targetMenu,
+    private fun registerLimitedMenu(totalQuantity: Int, maxPurchasePerUser: Int = 1) {
+        limitedMenuJpaRepository.saveAndFlush(
+            LimitedMenuEntity(
+                menuId = limitedMenuId,
                 totalQuantity = totalQuantity,
-                soldQuantity = 0,
                 maxPurchasePerUser = maxPurchasePerUser,
-            )
+            ),
         )
-        reservationManager.initializeStock(limitedMenuId, totalQuantity)
-        return createdLimitedMenu
+        val units = (1..totalQuantity).map { seq ->
+            LimitedMenuStockUnitEntity(menuId = limitedMenuId, unitSeq = seq)
+        }
+        stockUnitJpaRepository.saveAllAndFlush(units)
+    }
+
+    private fun forceExpireOrder(orderKey: String) {
+        val expiredTime = LocalDateTime.now(ZoneId.of("Asia/Seoul")).minusMinutes(5)
+        jdbcTemplate.update(
+            "UPDATE limited_menu_reservation SET expires_at = ? WHERE order_key = ? AND menu_id = ?",
+            Timestamp.valueOf(expiredTime),
+            orderKey,
+            limitedMenuId,
+        )
     }
 
     @Test
     @DisplayName("시나리오 1: 한정 수량 10개인 MD 메뉴에 100명이 동시에 주문 요청 시 정확히 10명만 재고 선점에 성공하고 90명은 LIMITED_MENU_SOLD_OUT으로 즉시 차단된다")
     fun concurrentOrderReservation_Only10SucceedAnd90FailWithSoldOut() {
-        // given
         registerLimitedMenu(totalQuantity = 10)
         val threadCount = 100
         val executor = Executors.newFixedThreadPool(32)
@@ -138,8 +149,8 @@ class LimitedMenuPurchaseEventIntegrationTest {
 
         val reservedSuccessCount = AtomicInteger(0)
         val soldOutFailCount = AtomicInteger(0)
+        val unexpectedFailCount = AtomicInteger(0)
 
-        // when
         for (i in 1..threadCount) {
             executor.submit {
                 try {
@@ -155,7 +166,11 @@ class LimitedMenuPurchaseEventIntegrationTest {
                 } catch (e: CoreException) {
                     if (e.errorType == ErrorType.LIMITED_MENU_SOLD_OUT) {
                         soldOutFailCount.incrementAndGet()
+                    } else {
+                        unexpectedFailCount.incrementAndGet()
                     }
+                } catch (e: Exception) {
+                    unexpectedFailCount.incrementAndGet()
                 } finally {
                     doneLatch.countDown()
                 }
@@ -166,34 +181,32 @@ class LimitedMenuPurchaseEventIntegrationTest {
         doneLatch.await()
         executor.shutdown()
 
-        // then
+        assertThat(unexpectedFailCount.get()).isEqualTo(0)
         assertThat(reservedSuccessCount.get()).isEqualTo(10)
         assertThat(soldOutFailCount.get()).isEqualTo(90)
         assertThat(limitedMenuStockManager.getAvailableStock(limitedMenuId)).isEqualTo(0)
+        assertThat(stockUnitJpaRepository.countByMenuId(limitedMenuId)).isEqualTo(0L)
     }
 
     @Test
-    @DisplayName("시나리오 2 (2단계 결제 사전 차단): User A의 선점 TTL이 만료되면 User B가 실시간 회수하여 결제에 성공하고, 뒤늦게 돌아온 User A는 외부 PG 승인 호출 자체가 차단(LIMITED_MENU_RESERVATION_EXPIRED)된다")
+    @DisplayName("시나리오 2 (2단계 결제 사전 차단): User A의 선점 TTL이 만료되면 User B가 실시간 Lazy Reclaim으로 회수해 결제에 성공하고, 뒤늦게 돌아온 User A는 외부 PG 승인 호출 자체가 차단된다")
     fun whenReservationTtlExpires_NextUserClaimsAndOriginalUserIsBlockedBeforePgConfirm() {
-        // given: 마지막 1개 남은 한정판 메뉴
         registerLimitedMenu(totalQuantity = 1)
         val userA = Principal.user("USER-A")
         val userB = Principal.user("USER-B")
 
-        // 1. User A가 주문 생성 및 결제 준비(READY)까지 완료 (재고 1 -> 0 선점)
         val orderKeyA = orderService.create(
-            NewOrder(userA, storeId, listOf(NewOrderLine(limitedMenuId, 1L)))
+            NewOrder(userA, storeId, listOf(NewOrderLine(limitedMenuId, 1L))),
         )
         val orderA = orderService.getOrder(orderKeyA)
         paymentService.create(orderA, PaymentDiscount.of(emptyList(), null, menuPrice))
         assertThat(limitedMenuStockManager.getAvailableStock(limitedMenuId)).isEqualTo(0)
 
-        // 2. User A가 결제창에서 시간을 지체하여 선점 TTL(3분) 만료
-        (reservationManager as LocalLimitedMenuStockReservationManager).forceExpireOrder(limitedMenuId, orderKeyA)
+        forceExpireOrder(orderKeyA)
 
-        // 3. 스케줄러 대기 없이 User B가 주문 생성 시 ZSET Lazy Cleanup으로 즉시 재고를 회수하여 선점 및 결제 완료
+        // 스케줄러 대기 없이 User B가 주문 생성 시 Lazy Reclaim으로 즉시 재고를 회수하여 선점 및 결제 완료
         val orderKeyB = orderService.create(
-            NewOrder(userB, storeId, listOf(NewOrderLine(limitedMenuId, 1L)))
+            NewOrder(userB, storeId, listOf(NewOrderLine(limitedMenuId, 1L))),
         )
         val orderB = orderService.getOrder(orderKeyB)
         paymentService.create(orderB, PaymentDiscount.of(emptyList(), null, menuPrice))
@@ -207,11 +220,9 @@ class LimitedMenuPurchaseEventIntegrationTest {
         assertThat(approvalResultB.paymentState).isEqualTo(PaymentState.SUCCESS)
         assertThat(limitedMenuFinder.getByMenuId(limitedMenuId).soldQuantity).isEqualTo(1)
 
-        // 4. 뒤늦게 결제창 인증을 마치고 돌아온 User A가 최종 결제 승인을 요청
         given(paymentGateway.getByOrderKey(orderKeyA))
             .willReturn(PGPayment("PG-KEY-A", orderKeyA, menuPrice, PaymentGatewayStatus.IN_PROGRESS))
 
-        // when & then: PG사 confirm API는 호출조차 되지 않고 LIMITED_MENU_RESERVATION_EXPIRED로 사전 차단됨
         assertThatThrownBy {
             paymentService.approve(orderA)
         }
@@ -219,7 +230,6 @@ class LimitedMenuPurchaseEventIntegrationTest {
             .extracting("errorType")
             .isEqualTo(ErrorType.LIMITED_MENU_RESERVATION_EXPIRED)
 
-        // PG confirm은 오직 User B의 1회만 호출되었고 User A에 대해서는 호출되지 않았음을 검증
         verify(paymentGateway, times(1)).confirm(any())
         verify(paymentGateway, never()).cancel(any())
 
@@ -229,26 +239,22 @@ class LimitedMenuPurchaseEventIntegrationTest {
     }
 
     @Test
-    @DisplayName("시나리오 3 (1단계 자동 승인 PG 사후 자동 환불): 선점 TTL이 만료된 뒤 이미 PG에서 승인 완료(DONE)된 상태로 도착하면, 즉시 PG 취소(cancel)를 호출해 자동 환불하고 실패 시 Outbox로 보상한다")
+    @DisplayName("시나리오 3 (1단계 자동 승인 PG 사후 자동 환불): 선점 TTL이 만료된 뒤 이미 PG에서 승인 완료(DONE)된 상태로 도착하면 즉시 PG 취소를 호출해 자동 환불한다")
     fun whenOneClickPgAlreadyApprovedAfterTtlExpiry_ShouldImmediatelyAutoCancelPayment() {
-        // given: 마지막 1개 남은 한정판 메뉴
         registerLimitedMenu(totalQuantity = 1)
         val userA = Principal.user("USER-A")
 
         val orderKeyA = orderService.create(
-            NewOrder(userA, storeId, listOf(NewOrderLine(limitedMenuId, 1L)))
+            NewOrder(userA, storeId, listOf(NewOrderLine(limitedMenuId, 1L))),
         )
         val orderA = orderService.getOrder(orderKeyA)
         paymentService.create(orderA, PaymentDiscount.of(emptyList(), null, menuPrice))
 
-        // User A의 선점 TTL이 만료됨
-        (reservationManager as LocalLimitedMenuStockReservationManager).forceExpireOrder(limitedMenuId, orderKeyA)
+        forceExpireOrder(orderKeyA)
 
-        // 하지만 User A가 사용한 1단계 원클릭 PG에서는 이미 결제가 DONE 상태로 승인되어 인입됨
         given(paymentGateway.getByOrderKey(orderKeyA))
             .willReturn(PGPayment("PG-KEY-AUTO-A", orderKeyA, menuPrice, PaymentGatewayStatus.DONE))
 
-        // when & then: 즉시 PG 자동 취소가 호출되고 LIMITED_MENU_OVERSOLD_AUTO_CANCELED 예외가 발생함
         assertThatThrownBy {
             paymentService.approve(orderA)
         }
@@ -266,15 +272,14 @@ class LimitedMenuPurchaseEventIntegrationTest {
     }
 
     @Test
-    @DisplayName("시나리오 4: 결제 완료 후 주문을 취소하면 DB soldQuantity와 Redis 가용 재고가 모두 즉시 복구되어 다음 유저가 구매할 수 있다")
+    @DisplayName("시나리오 4: 결제 완료 후 주문을 취소하면 단일 트랜잭션에서 단위 재고 풀과 당일 구매 제한이 복구되어 다음 유저가 구매할 수 있다")
     fun whenPaidLimitedMenuOrderIsCanceled_StockAndSoldQuantityAreRestored() {
-        // given: 1개 한정판 메뉴를 User A가 주문 및 결제 완료
         registerLimitedMenu(totalQuantity = 1)
         val userA = Principal.user("USER-A")
         val userB = Principal.user("USER-B")
 
         val orderKeyA = orderService.create(
-            NewOrder(userA, storeId, listOf(NewOrderLine(limitedMenuId, 1L)))
+            NewOrder(userA, storeId, listOf(NewOrderLine(limitedMenuId, 1L))),
         )
         val orderA = orderService.getOrder(orderKeyA)
         paymentService.create(orderA, PaymentDiscount.of(emptyList(), null, menuPrice))
@@ -283,23 +288,58 @@ class LimitedMenuPurchaseEventIntegrationTest {
             .willReturn(PGPayment("PG-KEY-A", orderKeyA, menuPrice, PaymentGatewayStatus.IN_PROGRESS))
         given(paymentGateway.confirm(any()))
             .willReturn(PGConfirmResult.success(orderKeyA, "PG-KEY-A", PaymentMethod.CARD, "APPR-A", LocalDateTime.now()))
+        given(paymentGateway.cancel(any()))
+            .willReturn(com.coffee.gu.PGCancelResult(transactionKey = "CANCEL-TX-A", canceledAmount = menuPrice))
 
         paymentService.approve(orderA)
         assertThat(limitedMenuFinder.getByMenuId(limitedMenuId).soldQuantity).isEqualTo(1)
         assertThat(limitedMenuStockManager.getAvailableStock(limitedMenuId)).isEqualTo(0)
 
-        // when: User A가 결제 취소 요청
         val paidOrderA = orderService.getOrder(orderKeyA, OrderState.PAID)
         cancelService.cancel(paidOrderA)
 
-        // then: DB soldQuantity가 0으로 감소하고, 가용 재고가 1로 복구되어 User B가 즉시 주문 가능
         assertThat(limitedMenuFinder.getByMenuId(limitedMenuId).soldQuantity).isEqualTo(0)
         assertThat(limitedMenuStockManager.getAvailableStock(limitedMenuId)).isEqualTo(1)
+        assertThat(stockUnitJpaRepository.countByMenuId(limitedMenuId)).isEqualTo(1L)
 
         val orderKeyB = orderService.create(
-            NewOrder(userB, storeId, listOf(NewOrderLine(limitedMenuId, 1L)))
+            NewOrder(userB, storeId, listOf(NewOrderLine(limitedMenuId, 1L))),
         )
         assertThat(orderKeyB).isNotBlank()
         assertThat(limitedMenuStockManager.getAvailableStock(limitedMenuId)).isEqualTo(0)
+    }
+
+    @Test
+    @DisplayName("시나리오 5: 동일 유저가 당일 중복 주문 시 트랜잭션이 롤백되어 단위 재고가 유실되지 않고, 만료 배치 회수 후에는 재구매가 가능하다")
+    fun duplicatePurchaseRollsBackAtomically_andExpiredBatchReclaimAllowsRepurchase() {
+        registerLimitedMenu(totalQuantity = 2)
+        val userA = Principal.user("USER-DUP")
+
+        val firstOrderKey = orderService.create(
+            NewOrder(userA, storeId, listOf(NewOrderLine(limitedMenuId, 1L))),
+        )
+        assertThat(stockUnitJpaRepository.countByMenuId(limitedMenuId)).isEqualTo(1L)
+
+        // 당일 중복 주문 시도 -> ALREADY_PURCHASED 예외와 함께 stock_unit 삭제가 롤백되어 여전히 1개 유지
+        assertThatThrownBy {
+            orderService.create(NewOrder(userA, storeId, listOf(NewOrderLine(limitedMenuId, 1L))))
+        }
+            .isInstanceOf(CoreException::class.java)
+            .extracting("errorType")
+            .isEqualTo(ErrorType.LIMITED_MENU_ALREADY_PURCHASED)
+
+        assertThat(stockUnitJpaRepository.countByMenuId(limitedMenuId)).isEqualTo(1L)
+
+        // 첫 주문 만료 후 배치 회수 실행 -> 단위 행 2개로 완전 복구 + 동일 유저 재주문 가능
+        forceExpireOrder(firstOrderKey)
+        val reclaimed = limitedMenuStockManager.reclaimExpiredBatch()
+        assertThat(reclaimed).isEqualTo(1)
+        assertThat(stockUnitJpaRepository.countByMenuId(limitedMenuId)).isEqualTo(2L)
+
+        val secondOrderKey = orderService.create(
+            NewOrder(userA, storeId, listOf(NewOrderLine(limitedMenuId, 1L))),
+        )
+        assertThat(secondOrderKey).isNotBlank()
+        assertThat(stockUnitJpaRepository.countByMenuId(limitedMenuId)).isEqualTo(1L)
     }
 }

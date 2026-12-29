@@ -107,7 +107,7 @@ class MenuServiceTest {
             val page = Page(listOf(menu1, menu2), false, null, null)
 
             given(menuFinder.findByCategory(categoryId, offsetLimit)).willReturn(page)
-            given(menuAvailabilityReader.findSoldOutMenuIds(storeId, listOf(1L, 2L))).willReturn(setOf(2L))
+            given(menuAvailabilityReader.findSoldOutMenus(storeId)).willReturn(StoreSoldOutMenus(setOf(2L)))
 
             // when
             val result = menuService.findMenus(categoryId, offsetLimit, storeId)

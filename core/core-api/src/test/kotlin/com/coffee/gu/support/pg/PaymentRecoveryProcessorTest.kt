@@ -28,6 +28,15 @@ class PaymentRecoveryProcessorTest {
     @Mock
     private lateinit var paymentManager: PaymentManager
 
+    @Mock
+    private lateinit var orderManager: com.coffee.gu.order.OrderManager
+
+    @Mock
+    private lateinit var limitedMenuStockManager: com.coffee.gu.menu.LimitedMenuStockManager
+
+    @Mock
+    private lateinit var transactionHistoryManager: com.coffee.gu.TransactionHistoryManager
+
     @InjectMocks
     private lateinit var processor: PaymentRecoveryProcessor
 
@@ -80,8 +89,8 @@ class PaymentRecoveryProcessorTest {
     }
 
     @Test
-    @DisplayName("handleRetry 호출 시 재시도 횟수가 한도에 도달하면 FAILED 상태로 전이 후 저장한다")
-    fun handleRetry_WhenLimitReached_ShouldMarkAsFailedAndSave() {
+    @DisplayName("handleRetry 호출 시 PENDING_PG 재시도 횟수가 한도에 도달하면 UNKNOWN 상태로 전이 후 저장한다")
+    fun handleRetry_WhenLimitReached_ShouldMarkAsUnknownAndSave() {
         // given
         val retryExceededPayment = Payment(
             id = 2L,
@@ -105,18 +114,45 @@ class PaymentRecoveryProcessorTest {
 
         // then
         assertThat(retryExceededPayment.retryCount).isEqualTo(5)
-        assertThat(retryExceededPayment.state).isEqualTo(PaymentState.FAILED)
+        assertThat(retryExceededPayment.state).isEqualTo(PaymentState.UNKNOWN)
         verify(paymentManager).save(retryExceededPayment)
     }
 
     @Test
-    @DisplayName("handleExpireFail 호출 시 결제 상태를 FAILED로 전이 후 저장한다")
-    fun handleExpireFail_ShouldMarkAsFailedAndSave() {
+    @DisplayName("handleRetry 호출 시 CANCEL_PENDING 재시도 횟수가 한도에 도달하면 MANUAL_REVIEW 상태로 전이 후 저장한다")
+    fun handleRetry_WhenCancelPendingLimitReached_ShouldMarkAsManualReview() {
+        val cancelPendingPayment = Payment(
+            id = 3L,
+            principal = Principal.user("U1"),
+            orderKey = "ORDER-3",
+            originalAmount = BigDecimal.valueOf(10000),
+            issuedCouponId = null,
+            couponDiscount = BigDecimal.ZERO,
+            amount = BigDecimal.valueOf(10000),
+            state = PaymentState.CANCEL_PENDING,
+            externalPaymentKey = "PAY-KEY-3",
+            method = PaymentMethod.CARD,
+            paidAt = null,
+            approveCode = null,
+            createdAt = LocalDateTime.now().minusMinutes(10),
+            retryCount = 4,
+        )
+
+        processor.handleRetry(cancelPendingPayment, 5)
+
+        assertThat(cancelPendingPayment.retryCount).isEqualTo(5)
+        assertThat(cancelPendingPayment.state).isEqualTo(PaymentState.MANUAL_REVIEW)
+        verify(paymentManager).save(cancelPendingPayment)
+    }
+
+    @Test
+    @DisplayName("handleExpireFail 호출 시 결제 상태를 MANUAL_REVIEW로 전이 후 저장한다")
+    fun handleExpireFail_ShouldMarkAsManualReviewAndSave() {
         // when
         processor.handleExpireFail(payment)
 
         // then
-        assertThat(payment.state).isEqualTo(PaymentState.FAILED)
+        assertThat(payment.state).isEqualTo(PaymentState.MANUAL_REVIEW)
         verify(paymentManager).save(payment)
     }
 }

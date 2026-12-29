@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -28,19 +29,31 @@ class OrderController(
     @PostMapping("/v1/orders")
     fun createOrder(
         @Authenticated principal: Principal,
+        @RequestHeader(value = "Idempotency-Key", required = false) idempotencyKey: String? = null,
         @RequestBody request: CreateOrderRequest,
     ): ApiResponse<CreateOrderResponse> {
-        val orderKey = orderService.create(request.toNewOrder(principal))
+        val newOrder = request.toNewOrder(principal)
+        val orderKey = if (idempotencyKey.isNullOrBlank()) {
+            orderService.create(newOrder)
+        } else {
+            orderService.create(newOrder, idempotencyKey)
+        }
         return ApiResponse.success(CreateOrderResponse(orderKey))
     }
 
     @PostMapping("/v1/cart-orders")
     fun createOrderFromCart(
         @Authenticated principal: Principal,
+        @RequestHeader(value = "Idempotency-Key", required = false) idempotencyKey: String? = null,
         @RequestBody request: CreateOrderFromCartRequest,
     ): ApiResponse<CreateOrderResponse> {
         val cart = cartService.getCart(principal)
-        val orderKey = orderService.create(cart.toNewOrder(request.cartItemIds, request.storeId))
+        val newOrder = cart.toNewOrder(request.cartItemIds, request.storeId)
+        val orderKey = if (idempotencyKey.isNullOrBlank()) {
+            orderService.create(newOrder)
+        } else {
+            orderService.create(newOrder, idempotencyKey)
+        }
         return ApiResponse.success(CreateOrderResponse(orderKey))
     }
 

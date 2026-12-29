@@ -5,6 +5,7 @@ import com.coffee.gu.TransactionHistoryManager
 import com.coffee.gu.cancel.CancelTxHandler
 import com.coffee.gu.enums.TransactionType
 import com.coffee.gu.menu.LimitedMenuStockManager
+import com.coffee.gu.menu.LimitedMenuStockTarget
 import com.coffee.gu.order.Order
 import com.coffee.gu.order.OrderManager
 import com.coffee.gu.payment.Payment
@@ -48,12 +49,7 @@ class PaymentWebhookSynchronizer(
         payment.fail(command.paymentKey)
         paymentManager.save(payment)
         orderManager.cancel(order)
-        limitedMenuStockManager.releaseIfLimited(
-            orderKey = order.key,
-            principalKey = order.principal.key,
-            menuQuantities = order.toMenuQuantityMap(),
-            restoreDbSoldQuantity = false,
-        )
+        limitedMenuStockManager.releaseIfLimited(LimitedMenuStockTarget(order.key, order.toMenuQuantityMap()))
         val reason = command.cancelReason?.takeIf { it.isNotBlank() } ?: "PG Webhook ${command.status}"
         transactionHistoryManager.record(TransactionType.PAYMENT_FAIL, order, payment, reason, LocalDateTime.now())
     }

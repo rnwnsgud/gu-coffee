@@ -1,14 +1,17 @@
 package com.coffee.gu.order
 
+import com.coffee.gu.menu.LimitedMenuStockManager
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 
 @Component
 class OrderManager(
     private val orderRepository: OrderRepository,
     private val orderLineRepository: OrderLineRepository,
+    private val limitedMenuStockManager: LimitedMenuStockManager,
 ) {
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     fun create(
         newOrder: NewOrder,
         orderMenus: OrderMenus,
@@ -17,6 +20,11 @@ class OrderManager(
         val order = Order.create(newOrder, orderMenus, orderKey)
         val savedOrder = orderRepository.create(order)
         orderLineRepository.saveAll(order.lines)
+        limitedMenuStockManager.reserveIfLimited(
+            orderKey = savedOrder.key,
+            principalKey = newOrder.principal.key,
+            menuQuantities = newOrder.toMenuQuantityMap(),
+        )
         return savedOrder.key
     }
 

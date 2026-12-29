@@ -39,5 +39,9 @@ enum class ErrorType(
     LIMITED_COUPON_SOLD_OUT(409, ErrorCode.E4003, "선착순 쿠폰이 모두 소진되었습니다.", ErrorLogLevel.INFO),
 
     // 발행 쿠폰
-    ISSUED_COUPON_INVALID(400, ErrorCode.E5000, "사용할 수 없는 쿠폰입니다.", ErrorLogLevel.INFO);
+    ISSUED_COUPON_INVALID(400, ErrorCode.E5000, "사용할 수 없는 쿠폰입니다.", ErrorLogLevel.INFO),
+
+    // 멱등성
+    IDEMPOTENCY_KEY_CONFLICT(409, ErrorCode.E6000, "동일한 Idempotency-Key로 서로 다른 요청을 보낼 수 없습니다.", ErrorLogLevel.INFO),
+    IDEMPOTENCY_REQUEST_IN_PROGRESS(409, ErrorCode.E6001, "동일한 Idempotency-Key 요청이 이미 처리 중입니다.", ErrorLogLevel.INFO);
 }

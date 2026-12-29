@@ -25,9 +25,230 @@ tags:
     description: 매장 고정 기기(키오스크·POS) API
   - name: External Webhook
     description: 외부 배달 플랫폼 주문 웹훅 API
+  - name: Payment Webhook
+    description: PG 결제 상태 변경 웹훅 API
+  - name: Admin Operations
+    description: Outbox 재처리 및 결제 대사 운영 어드민 API
   - name: AI Agent
     description: AI 상담 및 주문 처리 API
 paths:
+  /admin/v1/reconciliation:
+    get:
+      tags:
+      - Admin Operations
+      summary: 어드민 결제 대사 불일치 목록 조회 API
+      description: 어드민 결제 대사 불일치 목록 조회 API
+      operationId: admin-reconciliation-list
+      parameters:
+      - name: resolution
+        in: query
+        description: "조치 구분 (MANUAL_REVIEW_REQUIRED, AUTO_RECOVERED, MANUALLY_RESOLVED)"
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: "최대 조회 건수 (기본값 50, 최대 200)"
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/admin-v1-reconciliation1191491537"
+              examples:
+                admin-reconciliation-list:
+                  value: "{\"status\":\"SUCCESS\",\"data\":[{\"id\":1,\"orderKey\"\
+                    :\"ORD-REC-100\",\"paymentId\":10,\"externalPaymentKey\":\"PAY-100\"\
+                    ,\"internalState\":\"MANUAL_REVIEW\",\"pgState\":\"DONE\",\"internalAmount\"\
+                    :5000.00,\"pgAmount\":4500.00,\"status\":\"AMOUNT_MISMATCH\",\"\
+                    resolution\":\"MANUAL_REVIEW_REQUIRED\",\"detail\":\"결제 금액 불일치\
+                    \",\"reconciledAt\":\"2026-12-14T10:00:00\",\"resolvedAt\":null}],\"\
+                    error\":null}"
+  /admin/v1/outbox/events:
+    get:
+      tags:
+      - Admin Operations
+      summary: 어드민 Outbox 이벤트 상태별 조회 API
+      description: 어드민 Outbox 이벤트 상태별 조회 API
+      operationId: admin-outbox-list
+      parameters:
+      - name: status
+        in: query
+        description: "조회할 Outbox 상태 (PENDING, PROCESSING, SUCCESS, DEAD)"
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        description: "최대 조회 건수 (기본값 50, 최대 200)"
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/admin-v1-outbox-events-1370997793"
+              examples:
+                admin-outbox-list:
+                  value: "{\"status\":\"SUCCESS\",\"data\":[{\"eventId\":\"0S7OUTBOXDEAD01\"\
+                    ,\"eventType\":\"CANCEL\",\"status\":\"DEAD\",\"isPublished\"\
+                    :false,\"retryCount\":5,\"lastError\":\"PG 취소 5xx 타임아웃\",\"nextRetryAt\"\
+                    :null,\"lockedUntil\":null,\"createdAt\":\"2026-12-14T09:30:00\"\
+                    ,\"publishedAt\":null}],\"error\":null}"
+  /admin/v1/reconciliation/run:
+    post:
+      tags:
+      - Admin Operations
+      summary: 어드민 기간 기반 결제 대사 실행 API
+      description: 어드민 기간 기반 결제 대사 실행 API
+      operationId: admin-reconciliation-run
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/admin-v1-reconciliation-run225171469"
+            examples:
+              admin-reconciliation-run:
+                value: "{\"from\":\"2026-12-14T08:00:00\",\"to\":\"2026-12-14T10:00:00\"\
+                  }"
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/admin-v1-reconciliation-run-2135244626"
+              examples:
+                admin-reconciliation-run:
+                  value: "{\"status\":\"SUCCESS\",\"data\":{\"totalChecked\":10,\"\
+                    matchedCount\":8,\"autoRecoveredCount\":1,\"manualReviewCount\"\
+                    :1,\"discrepancies\":[{\"id\":1,\"orderKey\":\"ORD-REC-100\",\"\
+                    paymentId\":10,\"externalPaymentKey\":\"PAY-100\",\"internalState\"\
+                    :\"FAILED\",\"pgState\":\"DONE\",\"internalAmount\":5000.00,\"\
+                    pgAmount\":5000.00,\"status\":\"STATE_MISMATCH\",\"resolution\"\
+                    :\"MANUAL_REVIEW_REQUIRED\",\"detail\":\"내부는 FAILED이나 PG는 DONE(미\
+                    반영 과금 위험) - 수동 검수 필요\",\"reconciledAt\":\"2026-12-14T10:00:00\"\
+                    ,\"resolvedAt\":null}]},\"error\":null}"
+  /admin/v1/reconciliation/{reconciliationId}/resolve:
+    post:
+      tags:
+      - Admin Operations
+      summary: 어드민 결제 대사 수동 해소 처리 API
+      description: 어드민 결제 대사 수동 해소 처리 API
+      operationId: admin-reconciliation-resolve
+      parameters:
+      - name: reconciliationId
+        in: path
+        description: 해소할 대사 이력 ID
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/admin-v1-reconciliation-reconciliationId-resolve-1226955247"
+            examples:
+              admin-reconciliation-resolve:
+                value: "{\"detail\":\"운영팀 확인 및 PG 부분 환불 완료\"}"
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/admin-v1-reconciliation-reconciliationId-resolve-1777578339"
+              examples:
+                admin-reconciliation-resolve:
+                  value: "{\"status\":\"SUCCESS\",\"data\":{\"id\":1,\"orderKey\"\
+                    :\"ORD-REC-100\",\"paymentId\":10,\"externalPaymentKey\":\"PAY-100\"\
+                    ,\"internalState\":\"MANUAL_REVIEW\",\"pgState\":\"DONE\",\"internalAmount\"\
+                    :5000.00,\"pgAmount\":4500.00,\"status\":\"AMOUNT_MISMATCH\",\"\
+                    resolution\":\"MANUALLY_RESOLVED\",\"detail\":\"운영팀 확인 및 PG 부분\
+                    \ 환불 완료\",\"reconciledAt\":\"2026-12-14T10:00:00\",\"resolvedAt\"\
+                    :\"2026-12-14T10:30:00\"},\"error\":null}"
+  /admin/v1/outbox/events/{eventId}/replay:
+    post:
+      tags:
+      - Admin Operations
+      summary: 어드민 Outbox 실패 이벤트 수동 재처리 API
+      description: 어드민 Outbox 실패 이벤트 수동 재처리 API
+      operationId: admin-outbox-replay
+      parameters:
+      - name: eventId
+        in: path
+        description: 재처리할 Outbox 이벤트 ID
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/admin-v1-outbox-events-eventId-replay-1375811631"
+              examples:
+                admin-outbox-replay:
+                  value: "{\"status\":\"SUCCESS\",\"data\":{\"eventId\":\"0S7OUTBOXDEAD01\"\
+                    ,\"eventType\":\"CANCEL\",\"status\":\"SUCCESS\",\"isPublished\"\
+                    :true,\"retryCount\":0,\"lastError\":null,\"nextRetryAt\":null,\"\
+                    lockedUntil\":null,\"createdAt\":\"2026-12-14T09:35:00\",\"publishedAt\"\
+                    :\"2026-12-14T10:05:00\"},\"error\":null}"
+  /v1/cancel:
+    post:
+      tags:
+      - Order
+      summary: 주문 및 결제 취소 API
+      description: 주문 및 결제 취소 API
+      operationId: order-cancel
+      parameters:
+      - name: Gu-Coffee-com.coffee.gu.Principal-Id
+        in: header
+        description: "사용자 식별자 (예: U1)"
+        required: true
+        schema:
+          type: string
+        example: U1
+      - name: Gu-Coffee-com.coffee.gu.Principal-Type
+        in: header
+        description: 사용자 타입 (USER/GUEST)
+        required: true
+        schema:
+          type: string
+        example: USER
+      - name: Idempotency-Key
+        in: header
+        description: 중복 취소 방지를 위한 클라이언트 멱등 키 (선택)
+        required: false
+        schema:
+          type: string
+        example: CANCEL-IDEMP-001
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/v1-cancel-777282395"
+            examples:
+              order-cancel:
+                value: "{\"orderKey\":\"0S6DXFAGW286R\"}"
+      responses:
+        "200":
+          description: "200"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/v1-cancel1075699916"
+              examples:
+                order-cancel:
+                  value: "{\"status\":\"SUCCESS\",\"data\":null,\"error\":null}"
   /v1/cart:
     get:
       tags:
@@ -83,6 +304,13 @@ paths:
         schema:
           type: string
         example: USER
+      - name: Idempotency-Key
+        in: header
+        description: 중복 주문 방지를 위한 클라이언트 멱등 키 (선택)
+        required: false
+        schema:
+          type: string
+        example: CART-ORDER-IDEMP-001
       requestBody:
         content:
           application/json:
@@ -97,7 +325,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/v1-cart-orders297784862"
+                $ref: "#/components/schemas/v1-orders297784862"
               examples:
                 order-create-from-cart:
                   value: "{\"status\":\"SUCCESS\",\"data\":{\"orderKey\":\"0S6DXFAGW9999\"\
@@ -234,6 +462,13 @@ paths:
         schema:
           type: string
         example: USER
+      - name: Idempotency-Key
+        in: header
+        description: 중복 주문 방지를 위한 클라이언트 멱등 키 (선택)
+        required: false
+        schema:
+          type: string
+        example: ORDER-IDEMP-001
       requestBody:
         content:
           application/json:
@@ -248,7 +483,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/v1-cart-orders297784862"
+                $ref: "#/components/schemas/v1-orders297784862"
               examples:
                 order-create:
                   value: "{\"status\":\"SUCCESS\",\"data\":{\"orderKey\":\"0S6DXFAGW286R\"\
@@ -422,7 +657,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/v1-cart-orders297784862"
+                $ref: "#/components/schemas/v1-orders297784862"
               examples:
                 device-order-create:
                   value: "{\"status\":\"SUCCESS\",\"data\":{\"orderKey\":\"0S6DXFAGW286R\"\
@@ -1419,6 +1654,21 @@ components:
         status:
           type: string
           description: 요청 결과 상태
+    v1-cancel-777282395:
+      required:
+      - orderKey
+      type: object
+      properties:
+        orderKey:
+          type: string
+          description: 취소할 주문 고유 키
+    admin-v1-reconciliation-reconciliationId-resolve-1226955247:
+      type: object
+      properties:
+        detail:
+          type: string
+          description: 운영자 조치 사유
+          nullable: true
     v1-orders-orderKey-16483499:
       required:
       - error
@@ -1479,6 +1729,80 @@ components:
             key:
               type: string
               description: 주문 고유 키
+        status:
+          type: string
+          description: 응답 상태
+    admin-v1-reconciliation-reconciliationId-resolve-1777578339:
+      required:
+      - error
+      - status
+      type: object
+      properties:
+        data:
+          required:
+          - id
+          - internalAmount
+          - internalState
+          - orderKey
+          - paymentId
+          - reconciledAt
+          - resolution
+          - status
+          type: object
+          properties:
+            orderKey:
+              type: string
+              description: 주문 키
+            resolvedAt:
+              type: string
+              description: 해소 완료 시각
+              nullable: true
+            internalState:
+              type: string
+              description: 내부 결제 상태
+            externalPaymentKey:
+              type: string
+              description: 외부 PG 결제 키
+              nullable: true
+            reconciledAt:
+              type: string
+              description: 대사 실행 시각
+            pgAmount:
+              type: number
+              description: PG 결제 금액
+              nullable: true
+            resolution:
+              type: string
+              description: 조치 구분 (MANUALLY_RESOLVED)
+            paymentId:
+              type: number
+              description: 결제 ID
+            internalAmount:
+              type: number
+              description: 내부 결제 금액
+            detail:
+              type: string
+              description: 조치 상세 사유
+              nullable: true
+            id:
+              type: number
+              description: 대사 이력 ID
+            pgState:
+              type: string
+              description: PG 결제 상태
+              nullable: true
+            status:
+              type: string
+              description: 대사 결과 상태
+        status:
+          type: string
+          description: 응답 상태
+    v1-cancel1075699916:
+      required:
+      - error
+      - status
+      type: object
+      properties:
         status:
           type: string
           description: 응답 상태
@@ -1582,6 +1906,160 @@ components:
           type: string
           description: 거절 시 사유 메시지
           nullable: true
+    admin-v1-reconciliation-run-2135244626:
+      required:
+      - error
+      - status
+      type: object
+      properties:
+        data:
+          required:
+          - autoRecoveredCount
+          - manualReviewCount
+          - matchedCount
+          - totalChecked
+          type: object
+          properties:
+            autoRecoveredCount:
+              type: number
+              description: 자동 복구 완료 건수
+            manualReviewCount:
+              type: number
+              description: 수동 검수 격리 건수
+            discrepancies:
+              type: array
+              items:
+                required:
+                - id
+                - internalAmount
+                - internalState
+                - orderKey
+                - paymentId
+                - reconciledAt
+                - resolution
+                - status
+                type: object
+                properties:
+                  orderKey:
+                    type: string
+                    description: 주문 키
+                  resolvedAt:
+                    type: string
+                    description: 해소 시각
+                    nullable: true
+                  internalState:
+                    type: string
+                    description: 내부 결제 상태
+                  externalPaymentKey:
+                    type: string
+                    description: 외부 PG 결제 키
+                    nullable: true
+                  reconciledAt:
+                    type: string
+                    description: 대사 실행 시각
+                  pgAmount:
+                    type: number
+                    description: PG 결제 금액
+                    nullable: true
+                  resolution:
+                    type: string
+                    description: 조치 구분 (AUTO_RECOVERED / MANUAL_REVIEW_REQUIRED)
+                  paymentId:
+                    type: number
+                    description: 결제 ID
+                  internalAmount:
+                    type: number
+                    description: 내부 결제 금액
+                  detail:
+                    type: string
+                    description: 상세 사유
+                    nullable: true
+                  id:
+                    type: number
+                    description: 대사 이력 ID
+                  pgState:
+                    type: string
+                    description: PG 결제 상태
+                    nullable: true
+                  status:
+                    type: string
+                    description: 대사 결과 상태
+            totalChecked:
+              type: number
+              description: 총 대사 건수
+            matchedCount:
+              type: number
+              description: 정상 정합 건수
+        status:
+          type: string
+          description: 응답 상태
+    admin-v1-reconciliation1191491537:
+      required:
+      - error
+      - status
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            required:
+            - id
+            - internalAmount
+            - internalState
+            - orderKey
+            - paymentId
+            - reconciledAt
+            - resolution
+            - status
+            type: object
+            properties:
+              orderKey:
+                type: string
+                description: 주문 키
+              resolvedAt:
+                type: string
+                description: 해소 시각
+                nullable: true
+              internalState:
+                type: string
+                description: 내부 결제 상태
+              externalPaymentKey:
+                type: string
+                description: 외부 PG 결제 키
+                nullable: true
+              reconciledAt:
+                type: string
+                description: 대사 실행 시각
+              pgAmount:
+                type: number
+                description: PG 결제 금액
+                nullable: true
+              resolution:
+                type: string
+                description: 조치 구분
+              paymentId:
+                type: number
+                description: 결제 ID
+              internalAmount:
+                type: number
+                description: 내부 결제 금액
+              detail:
+                type: string
+                description: 상세 사유
+                nullable: true
+              id:
+                type: number
+                description: 대사 이력 ID
+              pgState:
+                type: string
+                description: PG 결제 상태
+                nullable: true
+              status:
+                type: string
+                description: 대사 결과 상태
+        status:
+          type: string
+          description: 응답 상태
     v1-webhooks-orders-baemin992072951:
       required:
       - memberKey
@@ -1614,6 +2092,61 @@ components:
         shopNo:
           type: number
           description: "수신 대상 매장 식별자 (예: 1=강남본점)"
+    admin-v1-outbox-events-1370997793:
+      required:
+      - error
+      - status
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            required:
+            - createdAt
+            - eventId
+            - eventType
+            - isPublished
+            - retryCount
+            - status
+            type: object
+            properties:
+              createdAt:
+                type: string
+                description: 생성 시각
+              eventId:
+                type: string
+                description: Outbox 이벤트 고유 ID
+              nextRetryAt:
+                type: string
+                description: 다음 재시도 예정 시각
+                nullable: true
+              lastError:
+                type: string
+                description: 마지막 실패 오류 메시지
+                nullable: true
+              publishedAt:
+                type: string
+                description: 발행 완료 시각
+                nullable: true
+              retryCount:
+                type: number
+                description: 누적 재시도 횟수
+              isPublished:
+                type: boolean
+                description: 발행 완료 여부
+              lockedUntil:
+                type: string
+                description: 현재 선점(lease) 만료 시각
+                nullable: true
+              eventType:
+                type: string
+                description: "이벤트 타입 (PAYMENT_APPROVED, STAMP_EARN, CANCEL 등)"
+              status:
+                type: string
+                description: Outbox 상태
+        status:
+          type: string
+          description: 응답 상태
     v1-ai-approve-1951864208:
       required:
       - error
@@ -1807,7 +2340,7 @@ components:
         status:
           type: string
           description: 응답 상태
-    v1-cart-orders297784862:
+    v1-orders297784862:
       required:
       - error
       - status
@@ -1824,6 +2357,18 @@ components:
         status:
           type: string
           description: 응답 상태
+    admin-v1-reconciliation-run225171469:
+      required:
+      - from
+      - to
+      type: object
+      properties:
+        from:
+          type: string
+          description: 대사 시작 시각 (ISO-8601)
+        to:
+          type: string
+          description: 대사 종료 시각 (ISO-8601)
     v1-payments-955441622:
       required:
       - orderKey
@@ -1947,6 +2492,59 @@ components:
               key:
                 type: string
                 description: 주문 고유 키
+        status:
+          type: string
+          description: 응답 상태
+    admin-v1-outbox-events-eventId-replay-1375811631:
+      required:
+      - error
+      - status
+      type: object
+      properties:
+        data:
+          required:
+          - createdAt
+          - eventId
+          - eventType
+          - isPublished
+          - retryCount
+          - status
+          type: object
+          properties:
+            createdAt:
+              type: string
+              description: 생성 시각
+            eventId:
+              type: string
+              description: Outbox 이벤트 고유 ID
+            nextRetryAt:
+              type: string
+              description: 다음 재시도 예정 시각
+              nullable: true
+            lastError:
+              type: string
+              description: 마지막 오류
+              nullable: true
+            publishedAt:
+              type: string
+              description: 발행 완료 시각
+              nullable: true
+            retryCount:
+              type: number
+              description: 재시도 횟수 (초기화됨)
+            isPublished:
+              type: boolean
+              description: 발행 완료 여부
+            lockedUntil:
+              type: string
+              description: 선점 만료 시각
+              nullable: true
+            eventType:
+              type: string
+              description: 이벤트 타입
+            status:
+              type: string
+              description: 재처리 후 Outbox 상태
         status:
           type: string
           description: 응답 상태

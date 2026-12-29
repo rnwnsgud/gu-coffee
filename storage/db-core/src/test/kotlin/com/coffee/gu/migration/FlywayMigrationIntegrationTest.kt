@@ -94,16 +94,28 @@ class FlywayMigrationIntegrationTest {
         )
         assertThat(v8Count).isEqualTo(1)
 
+        val v9Count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM \"flyway_schema_history\" WHERE \"version\" = '9' AND \"success\" = TRUE",
+            Int::class.java
+        )
+        assertThat(v9Count).isEqualTo(1)
+
+        val v10Count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM \"flyway_schema_history\" WHERE \"version\" = '10' AND \"success\" = TRUE",
+            Int::class.java
+        )
+        assertThat(v10Count).isEqualTo(1)
+
         // 2. Flyway info API로 마이그레이션 상태 검증
         val current = flyway.info().current()
         assertThat(current).isNotNull
-        assertThat(current?.version?.version).isEqualTo("8")
-        assertThat(current?.description).isEqualTo("replace issued coupon unique with issue key")
+        assertThat(current?.version?.version).isEqualTo("10")
+        assertThat(current?.description).isEqualTo("migrate limited menu stock to mysql")
         assertThat(current?.state?.isApplied).isTrue()
     }
 
     @Test
-    @DisplayName("V1~V7 스키마에 정의된 핵심 테이블 및 컬럼, 인덱스가 실제 DB에 모두 생성된다")
+    @DisplayName("V1~V10 스키마에 정의된 핵심 테이블 및 컬럼, 인덱스가 실제 DB에 모두 생성된다")
     fun testKeyTablesAndIndexesExist() {
         val jdbcTemplate = JdbcTemplate(coreDataSource)
 
@@ -111,12 +123,19 @@ class FlywayMigrationIntegrationTest {
         val tables = listOf(
             "category", "menu", "store", "`order`", "payment",
             "coupon", "issued_coupon", "limited_coupon", "event_log",
-            "stamp", "limited_menu", "ingredient", "menu_recipe",
-            "external_menu_mapping", "webhook_idempotency", "store_device"
+            "stamp", "limited_menu", "limited_menu_stock_unit",
+            "limited_menu_reservation", "limited_menu_daily_purchase",
+            "ingredient", "menu_recipe",
+            "external_menu_mapping", "webhook_idempotency", "store_device",
+            "payment_reconciliation", "api_idempotency"
         )
         for (table in tables) {
             val rows = jdbcTemplate.queryForList("SELECT count(*) as cnt FROM $table")
             assertThat(rows).isNotEmpty
         }
+
+        // V9에서 추가된 event_log 컬럼 확인
+        val eventLogCols = jdbcTemplate.queryForList("SELECT locked_until, next_retry_at, last_error FROM event_log")
+        assertThat(eventLogCols).isNotNull
     }
 }

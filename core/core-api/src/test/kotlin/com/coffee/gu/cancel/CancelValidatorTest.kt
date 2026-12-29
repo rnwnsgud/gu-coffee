@@ -43,6 +43,30 @@ class CancelValidatorTest {
     }
 
     @Test
+    @DisplayName("결제 상태가 CANCEL_PENDING이고 externalPaymentKey가 존재하면 보상/재시도 취소 검증을 통과한다")
+    fun validate_WhenPaymentIsCancelPendingWithExternalPaymentKey_ShouldPass() {
+        val payment = Payment(
+            id = 1L,
+            principal = Principal.user("U1"),
+            orderKey = "ORDER-VAL-1",
+            originalAmount = BigDecimal.valueOf(3000),
+            issuedCouponId = null,
+            couponDiscount = BigDecimal.ZERO,
+            amount = BigDecimal.valueOf(3000),
+            state = PaymentState.CANCEL_PENDING,
+            externalPaymentKey = "PAY-KEY-CANCEL-PENDING",
+            method = null,
+            paidAt = null,
+            approveCode = null,
+            createdAt = LocalDateTime.now(),
+            retryCount = 0
+        )
+
+        assertThatCode { cancelValidator.validate(payment) }
+            .doesNotThrowAnyException()
+    }
+
+    @Test
     @DisplayName("결제 상태가 FAILED이지만 externalPaymentKey가 존재하는 보상 취소 대상은 검증을 통과한다")
     fun validate_WhenPaymentIsFailedWithExternalPaymentKey_ShouldPass() {
         // given

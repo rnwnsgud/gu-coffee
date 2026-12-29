@@ -16,4 +16,7 @@ class EventLog(
     val retryCount: Int? = 0,
     val createdAt: LocalDateTime,
     val publishedAt: LocalDateTime? = null,
+    val lockedUntil: LocalDateTime? = null,
+    val nextRetryAt: LocalDateTime? = null,
+    val lastError: String? = null,
 )

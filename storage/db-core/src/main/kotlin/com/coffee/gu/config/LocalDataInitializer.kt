@@ -23,24 +23,42 @@ class LocalDataInitializer(
     override fun run(args: ApplicationArguments) {
         val jdbcTemplate = JdbcTemplate(dataSource)
 
-        val (menuCount, ingredientCount, externalMenuMappingCount, storeDeviceCount) = try {
+        val counts = try {
             val menus = jdbcTemplate.queryForObject<Long>("SELECT COUNT(*) FROM menu") ?: 0L
             val ingredients = jdbcTemplate.queryForObject<Long>("SELECT COUNT(*) FROM ingredient") ?: 0L
             val mappings = jdbcTemplate.queryForObject<Long>("SELECT COUNT(*) FROM external_menu_mapping") ?: 0L
             val devices = jdbcTemplate.queryForObject<Long>("SELECT COUNT(*) FROM store_device") ?: 0L
-            listOf(menus, ingredients, mappings, devices)
+            val limitedMenus = jdbcTemplate.queryForObject<Long>("SELECT COUNT(*) FROM limited_menu") ?: 0L
+            val stockUnits = jdbcTemplate.queryForObject<Long>("SELECT COUNT(*) FROM limited_menu_stock_unit") ?: 0L
+            val reservations = jdbcTemplate.queryForObject<Long>("SELECT COUNT(*) FROM limited_menu_reservation") ?: 0L
+            listOf(menus, ingredients, mappings, devices, limitedMenus, stockUnits + reservations)
         } catch (e: Exception) {
             log.warn("☕ [LocalDataInitializer] 테이블 조회 실패 (테이블 미생성 등): {}", e.message)
             return
         }
 
-        if (menuCount >= 6L && ingredientCount > 0L && externalMenuMappingCount > 0L && storeDeviceCount >= 4L) {
+        val menuCount = counts[0]
+        val ingredientCount = counts[1]
+        val externalMenuMappingCount = counts[2]
+        val storeDeviceCount = counts[3]
+        val limitedMenuCount = counts[4]
+        val limitedStockLedgerCount = counts[5]
+
+        if (menuCount >= 7L &&
+            ingredientCount > 0L &&
+            externalMenuMappingCount > 0L &&
+            storeDeviceCount >= 4L &&
+            limitedMenuCount > 0L &&
+            limitedStockLedgerCount > 0L
+        ) {
             log.info(
-                "☕ [LocalDataInitializer] 이미 초기 데이터(메뉴 {}건, 원자재 {}건, 외부 메뉴 매핑 {}건, 매장 기기 {}건)가 존재하므로 시드 데이터 투입을 건너뜁니다.",
+                "☕ [LocalDataInitializer] 이미 초기 데이터(메뉴 {}건, 원자재 {}건, 외부 메뉴 매핑 {}건, 매장 기기 {}건, 한정 메뉴 {}건, 한정 재고 원장 {}건)가 존재하므로 시드 데이터 투입을 건너뜁니다.",
                 menuCount,
                 ingredientCount,
                 externalMenuMappingCount,
                 storeDeviceCount,
+                limitedMenuCount,
+                limitedStockLedgerCount,
             )
             return
         }

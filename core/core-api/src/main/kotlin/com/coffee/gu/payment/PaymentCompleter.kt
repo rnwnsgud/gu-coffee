@@ -8,9 +8,11 @@ import com.coffee.gu.coupon.IssuedCouponManager
 import com.coffee.gu.enums.TransactionType
 import com.coffee.gu.event.OutboxEventPublisher
 import com.coffee.gu.menu.LimitedMenuStockManager
+import com.coffee.gu.menu.LimitedMenuStockTarget
 import com.coffee.gu.order.Order
 import com.coffee.gu.order.OrderManager
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
 
@@ -24,7 +26,7 @@ class PaymentCompleter(
     private val outboxEventPublisher: OutboxEventPublisher,
     private val limitedMenuStockManager: LimitedMenuStockManager,
 ) {
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     fun complete(order: Order, paymentId: Long, confirmedPayment: PGConfirmResult): PaymentApprovalResult {
         val payment = paymentReader.getByIdWithLock(paymentId)
         val extKey = payment.externalPaymentKey ?: ""
@@ -32,18 +34,22 @@ class PaymentCompleter(
 
         if (payment.isPaid) return PaymentApprovalResult.alreadyApproved(order.key, extKey, paidAt)
         if (payment.isFailed) return PaymentApprovalResult.failed(order.key, extKey, paidAt)
+        if (payment.isCancelPending) return PaymentApprovalResult.cancelPending(order.key, extKey, paidAt)
+        if (payment.isCanceled || payment.isManualReview) return PaymentApprovalResult.fromExisting(payment)
         if (!confirmedPayment.isConfirmed) {
             payment.fail()
             paymentManager.save(payment)
             return PaymentApprovalResult.failed(order.key, extKey, paidAt)
         }
-        limitedMenuStockManager.confirmSoldQuantityInDbIfLimited(order.toMenuQuantityMap())
+        limitedMenuStockManager.confirmReservationIfLimited(
+            LimitedMenuStockTarget(order.key, order.toMenuQuantityMap()),
+        )
         paymentManager.pay(payment, confirmedPayment)
         orderManager.pay(order)
         issuedCouponManager.use(payment.principal, payment.issuedCouponId)
         transactionHistoryManager.record(TransactionType.PAYMENT, order, payment, "Payment processed", payment.paidAt)
         outboxEventPublisher.publishOutboxEvent(PaymentApprovedEvent(order.key, payment.hasAppliedCoupon()))
-        return PaymentApprovalResult.approved(order.key, extKey, paidAt)
+        return PaymentApprovalResult.approved(order.key, confirmedPayment.paymentKey, payment.paidAt ?: paidAt)
     }
 
     @Transactional
@@ -54,18 +60,19 @@ class PaymentCompleter(
         reason: String,
     ): PaymentApprovalResult {
         val payment = paymentReader.getByIdWithLock(paymentId)
-        payment.fail(externalPaymentKey)
+        payment.markCancelPending(externalPaymentKey)
         paymentManager.save(payment)
+        val now = LocalDateTime.now()
         transactionHistoryManager.record(
             TransactionType.PAYMENT_FAIL,
             order,
             payment,
             reason,
-            LocalDateTime.now()
+            now
         )
         val event = CancelEvent(order.key)
         outboxEventPublisher.publishOutboxEvent(event)
-        return PaymentApprovalResult.failed(order.key, externalPaymentKey, LocalDateTime.now())
+        return PaymentApprovalResult.cancelPending(order.key, externalPaymentKey, now)
     }
 
     @Transactional

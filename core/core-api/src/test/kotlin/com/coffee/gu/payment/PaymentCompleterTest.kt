@@ -112,8 +112,8 @@ class PaymentCompleterTest {
         )
 
         // then
-        // 1. Payment 엔티티 상태가 FAILED로 변경되고 externalPaymentKey가 정상 기록되어야 함
-        assertThat(payment.state).isEqualTo(PaymentState.FAILED)
+        // 1. Payment 엔티티 상태가 CANCEL_PENDING으로 변경되고 externalPaymentKey가 정상 기록되어야 함
+        assertThat(payment.state).isEqualTo(PaymentState.CANCEL_PENDING)
         assertThat(payment.externalPaymentKey).isEqualTo(externalPaymentKey)
         verify(paymentManager).save(payment)
 
@@ -132,8 +132,8 @@ class PaymentCompleterTest {
         val publishedEvent = eventCaptor.firstValue
         assertThat(publishedEvent.orderKey).isEqualTo("ORDER-KEY-100")
 
-        // 4. 반환된 결과가 FAILED 상태여야 함
-        assertThat(result.paymentState).isEqualTo(PaymentState.FAILED)
+        // 4. 반환된 결과가 CANCEL_PENDING 상태여야 함
+        assertThat(result.paymentState).isEqualTo(PaymentState.CANCEL_PENDING)
         assertThat(result.paymentKey).isEqualTo(externalPaymentKey)
     }
 

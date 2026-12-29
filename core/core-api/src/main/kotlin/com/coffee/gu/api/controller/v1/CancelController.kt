@@ -9,6 +9,7 @@ import com.coffee.gu.order.OrderService
 import com.coffee.gu.response.ApiResponse
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -19,11 +20,18 @@ class CancelController(
     @PostMapping("/v1/cancel")
     fun cancelOrder(
         @Authenticated principal: Principal,
+        @RequestHeader(value = "Idempotency-Key", required = false) idempotencyKey: String? = null,
         @RequestBody request: CancelRequest,
     ): ApiResponse<Unit> {
-        val order = orderService.getOrder(request.orderKey, OrderState.PAID)
-        order.validateOwner(principal)
-        cancelService.cancel(order)
+        if (idempotencyKey.isNullOrBlank()) {
+            val order = orderService.getOrder(request.orderKey, OrderState.PAID)
+            order.validateOwner(principal)
+            cancelService.cancel(order)
+        } else {
+            val order = orderService.getOrder(request.orderKey)
+            order.validateOwner(principal)
+            cancelService.cancel(order, idempotencyKey)
+        }
         return ApiResponse.success()
     }
 }

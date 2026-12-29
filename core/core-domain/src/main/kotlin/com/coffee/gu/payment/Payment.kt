@@ -36,6 +36,15 @@ class Payment(
     val isCanceled: Boolean
         get() = state == PaymentState.CANCELED
 
+    val isCancelPending: Boolean
+        get() = state == PaymentState.CANCEL_PENDING
+
+    val isUnknown: Boolean
+        get() = state == PaymentState.UNKNOWN
+
+    val isManualReview: Boolean
+        get() = state == PaymentState.MANUAL_REVIEW
+
     val hasAppliedCoupon: Boolean
         get() = issuedCouponId != null && issuedCouponId > 0
 
@@ -63,6 +72,25 @@ class Payment(
         if (!externalPaymentKey.isNullOrBlank()) {
             this.externalPaymentKey = externalPaymentKey
         }
+    }
+
+    fun markCancelPending(externalPaymentKey: String? = null) {
+        this.state = PaymentState.CANCEL_PENDING
+        if (!externalPaymentKey.isNullOrBlank()) {
+            this.externalPaymentKey = externalPaymentKey
+        }
+    }
+
+    fun markUnknown() {
+        this.state = PaymentState.UNKNOWN
+    }
+
+    fun markManualReview() {
+        this.state = PaymentState.MANUAL_REVIEW
+    }
+
+    fun restoreSuccess() {
+        this.state = PaymentState.SUCCESS
     }
 
     fun cancel() {
